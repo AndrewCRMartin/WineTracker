@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="">
+    <meta name="author" content="">
+    <link rel="shortcut icon" href="favicon.png" />
+    
+    <!-- Bootstrap core CSS -->
+    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.5/css/bootstrap.min.css" crossorigin="anonymous" />
+    
+    <!-- Bootstrap theme -->
+    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.5/css/bootstrap-theme.min.css" crossorigin="anonymous" />
+    
+    <!-- 
+    <link href="bootstrap/dist/css/bootstrap.css" rel="stylesheet" />
+    <link href="bootstrap/dist/css/bootstrap-theme.min.css" rel="stylesheet" />
+    -->
+         
+    <!-- Custom styles for this template -->
+    <link href="mptheme.css" rel="stylesheet" />
+    
+    <!-- And my own useful extras -->
+    <link href="mpcss.css" rel="stylesheet" /> 
+    
+    <!-- Any style information from the web page -->
+    <style type='text/css'>
+      table {border: 2pt solid black;
+             margin: 1em 0 2em 0;}
+      td, th {padding: 2pt;
+              border: 1pt solid #CCCCCC;}
+      th {border-bottom: 2pt solid black;}
+      .right {text-align: right;}
+      .center, .centre {text-align: center;}
+    </style>
+    
+    
+    <!-- HTML5 shim and Respond.js IE8 support of HTML5 elements and media queries -->
+    <!--[if lt IE 9]>
+    <script src="https://oss.maxcdn.com/libs/html5shiv/3.7.0/html5shiv.js"></script>
+    <script src="https://oss.maxcdn.com/respond/1.4.2/respond.min.js"></script>
+    <![endif]-->
+     
+     
+     <title>Wine Tracker</title>
+  </head>
+
+  
+  <body>
+    <!-- Fixed navbar -->
+    <div class="navbar navbar-inverse navbar-fixed-top">
+      
+      <div class="container">
+        
+        <div class="navbar-header">
+          <button type="button" class="navbar-toggle" data-toggle="collapse" data-target=".navbar-collapse">
+            <span class="icon-bar"></span>
+            <span class="icon-bar"></span>
+            <span class="icon-bar"></span>
+          </button>
+          <span class="navbar-brand" style="color: #EEEEEE">Wine Tracker</span>
+        </div>
+        
+        <div class="navbar-collapse collapse">
+          <ul class="nav navbar-nav">
+            <li class='active'><a href='./index.html'>Home</a></li>
+            <li><a href='./scrollable.cgi'>Country</a></li>
+            <li><a href='./scrollable.cgi'>Region</a></li>
+            <li><a href='./scrollable.cgi'>Price</a></li>
+            <li><a href='./scrollable.cgi'>In bond</a></li>
+            <li><a href='./scrollable.cgi'>Everything</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>   
+
+    <!-- The big buttons -->
+    <div class='container theme-showcase'>
+      
+      <div class="jumbotron">      
+        <h1>Wine Tracker</h1>
+        <h2>Explore the collection</h2>
+      </div> <!-- jumbotron -->
+
+
+      
+      <div class='row'>
+        <div class="col-xs-6">
+          <div class="alert alert-danger">
+            <h3>Countries</h3>
+            <p>Select by country</p>
+            
+            <div class='right'>
+              <a class="btn btn-lg btn-danger" href="./scrollable.cgi">Go</a>
+            </div>
+          </div> <!-- alert -->
+        </div>
+        
+        <div class="col-xs-6">
+          <div class="alert alert-info">
+            <h3>Region</h3>
+            <p>Select by region</p>
+            
+            <div class='right'>
+              <a class="btn btn-lg btn-success" href="./scrollable.cgi">Go</a>
+            </div>
+          </div> <!-- alert -->
+        </div>
+        
+      </div> <!-- row -->
+      
+      <div class='row'>
+        
+        <div class="col-xs-6">
+          <div class="alert alert-warning">
+            <h3>Price</h3>
+            <p>Select by price bracket</p>
+            
+            <div class='right'>
+              <a class="btn btn-lg btn-warning disabled" href="./scrollable.cgi">Go</a>
+            </div>
+          </div> <!-- alert -->
+        </div>
+        
+        <div class="col-xs-6">
+          <div class="alert alert-info">
+            <h3>In bond</h3>
+            <p>Explore wines in storage</p>
+            
+            <div class='right'>
+              <a class="btn btn-lg btn-info" href="./abdb/">Go</a>
+            </div>
+          </div> <!-- alert -->
+        </div>
+      </div> <!-- row -->
+
+    </div> <!-- /container -->
+    
+    <!-- Bootstrap core JavaScript
+    ================================================== -->
+    <!-- Placed at the end of the document so the pages load faster -->
+    
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/2.1.3/jquery.min.js"></script>
+    <script src="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.5/js/bootstrap.min.js" crossorigin="anonymous"></script>
+    <!--
+    <script src="bootstrap/assets/js/jquery.js"></script>
+    <script src="bootstrap/dist/js/bootstrap.min.js"></script>
+    -->
+    <script src="mpautotooltip.js"></script>    
+    
+  </body>
+</html>

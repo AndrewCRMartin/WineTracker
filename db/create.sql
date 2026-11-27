@@ -38,7 +38,7 @@ CREATE TABLE vendor (
    name     CHAR(30)
 );
 
-create table collection (
+CREATE TABLE collection (
    collectionid INT PRIMARY KEY,
    winenameid   INT,
    prodid       INT,
@@ -97,3 +97,13 @@ INSERT INTO sizes VALUES (1, 'Bottle');
 INSERT INTO sizes VALUES (2, 'Half');
 INSERT INTO sizes VALUES (3, 'Magnum');
 
+
+GRANT SELECT ON producers TO PUBLIC;
+GRANT SELECT ON winenames TO PUBLIC;
+GRANT SELECT ON types TO PUBLIC;
+GRANT SELECT ON locations TO PUBLIC;
+GRANT SELECT ON status TO PUBLIC;
+GRANT SELECT ON sizes TO PUBLIC;
+GRANT SELECT ON region TO PUBLIC;
+GRANT SELECT ON vendor TO PUBLIC;
+GRANT SELECT ON collection TO PUBLIC;
