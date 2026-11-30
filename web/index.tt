@@ -1,0 +1,67 @@
+[% INCLUDE header.tt %]
+[% INCLUDE menu.tt %]
+
+
+<!-- The big buttons -->
+    <div class='container theme-showcase'>
+      
+      <div class="jumbotron">      
+        <h1>Wine Tracker</h1>
+        <h2>Explore the collection</h2>
+      </div> <!-- jumbotron -->
+
+
+      
+      <div class='row'>
+        <div class="col-xs-6">
+          <div class="alert alert-danger">
+            <h3>Countries</h3>
+            <p>Select by country</p>
+            
+            <div class='right'>
+              <a class="btn btn-lg btn-danger" href="./scrollable.cgi">Go</a>
+            </div>
+          </div> <!-- alert -->
+        </div>
+        
+        <div class="col-xs-6">
+          <div class="alert alert-info">
+            <h3>Region</h3>
+            <p>Select by region</p>
+            
+            <div class='right'>
+              <a class="btn btn-lg btn-success" href="./scrollable.cgi">Go</a>
+            </div>
+          </div> <!-- alert -->
+        </div>
+        
+      </div> <!-- row -->
+      
+      <div class='row'>
+        
+        <div class="col-xs-6">
+          <div class="alert alert-warning">
+            <h3>Price</h3>
+            <p>Select by price bracket</p>
+            
+            <div class='right'>
+              <a class="btn btn-lg btn-warning disabled" href="./scrollable.cgi">Go</a>
+            </div>
+          </div> <!-- alert -->
+        </div>
+        
+        <div class="col-xs-6">
+          <div class="alert alert-info">
+            <h3>In bond</h3>
+            <p>Explore wines in storage</p>
+            
+            <div class='right'>
+              <a class="btn btn-lg btn-info" href="./abdb/">Go</a>
+            </div>
+          </div> <!-- alert -->
+        </div>
+      </div> <!-- row -->
+
+    </div> <!-- /container -->
+
+[% INCLUDE footer.tt %]

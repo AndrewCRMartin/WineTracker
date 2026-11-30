@@ -1,9 +1,13 @@
 DEST=/home/httpd/html/winetracker
-
-all :
+INCLUDES=header.tt menu.tt footer.tt
+all :   index.html
 	cp cgi/*.cgi $(DEST)
 	chmod +x $(DEST)/*.cgi
 	cp htaccess $(DEST)/.htaccess
 	cp *.sql  $(DEST)
 	cp *.html $(DEST)
 	cp *.css  $(DEST)
+
+index.html : index.tt $(INCLUDES)
+	tpage $< >$@
+

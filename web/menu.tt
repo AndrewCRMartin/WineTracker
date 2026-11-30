@@ -1,0 +1,13 @@
+        <div class="navbar-collapse collapse">
+          <ul class="nav navbar-nav">
+            <li class='active'><a href='./index.html'>Home</a></li>
+            <li><a href='./scrollable.cgi'>Country</a></li>
+            <li><a href='./regions.cgi'>Region</a></li>
+            <li><a href='./scrollable.cgi'>Price</a></li>
+            <li><a href='./scrollable.cgi'>In bond</a></li>
+            <li><a href='./scrollable.cgi'>Everything</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>   
+
