@@ -1,4 +1,4 @@
-module HTML;
+package HTML;
 
 sub CreateHeadings
 {
@@ -23,15 +23,30 @@ sub ReadSQL
 
 sub RunSQL
 {
-    my($sql) = @_;
+    my($sql, @params) = @_;
     my $nrows = 0;
     my $ncols = 0;
     my @results = ();
     my $fieldList = '';
     
     my $sth = $::dbh->prepare($sql);
-    if($sth && $sth->execute())
+    if($sth)
     {
+        my $ok = 0;
+        if(scalar(@params))
+        {
+            for(my $i=0; $i<scalar(@params); $i++)
+            {
+                $ok = $sth->bind_param($i+1, $params[$i]);
+                return(0) if(!$ok);
+            }
+            return(0) if(!($sth->execute(@params)));
+        }
+        else
+        {
+            return(0) if(!($sth->execute()));
+        }
+        
         $fieldList = join(',', @{ $sth->{NAME_lc} });
         while(my @fields = $sth->fetchrow_array)
         {

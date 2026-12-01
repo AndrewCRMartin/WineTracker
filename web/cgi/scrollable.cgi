@@ -1,5 +1,7 @@
 #!/usr/bin/perl
 use strict;
+use FindBin qw( $RealBin );
+use lib $RealBin;
 use CGI;
 use DBI;
 use HTML;
@@ -8,7 +10,7 @@ use config;
 
 my $cgi = new CGI;
 print $cgi->header();
-$::dbh = DBI->connect(config::$dbsource);
+$::dbh = DBI->connect($config::dbsource);
 # $::url = $::cgi->self_url;
 
 
@@ -16,15 +18,15 @@ my $nRows=0;
 my $nCols=0;
 my @data=();
 
-PrintHeader();
-my $sql = ReadSQL("fulltable.sql");
-my ($nRows, $nCols, $fields, @data) = RunSQL($sql);
+HTML::PrintHeader();
+my $sql = HTML::ReadSQL("fulltable.sql");
+my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql);
 
-my @headings = CreateHeadings($fields);
+my @headings = HTML::CreateHeadings($fields);
 
-PrintTableHeader(@headings);
-PrintRows($nRows, $nCols, @data);
+HTML::PrintTableHeader(@headings);
+HTML::PrintRows($nRows, $nCols, @data);
 
-PrintTableFooter();
-PrintFooter();
+HTML::PrintTableFooter();
+HTML::PrintFooter();
 

@@ -23,5 +23,5 @@ WHERE
    c.typeid     = t.typeid AND 
    r.name       = ?
 ORDER BY
-   t.name, w.name, p.name, c.vintage, c.bracket, 
+   t.name, w.name, p.name, c.vintage, c.bracket
    

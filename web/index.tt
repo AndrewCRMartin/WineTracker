@@ -30,7 +30,7 @@
             <p>Select by region</p>
             
             <div class='right'>
-              <a class="btn btn-lg btn-success" href="./scrollable.cgi">Go</a>
+              <a class="btn btn-lg btn-success" href="./regions.cgi">Go</a>
             </div>
           </div> <!-- alert -->
         </div>
