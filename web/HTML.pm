@@ -1,5 +1,12 @@
 package HTML;
 
+sub Include
+{
+    my($file) = @_;
+    my $text = `cat $file`;
+    print $text;
+}
+
 sub CreateHeadings
 {
     my ($fieldList) = @_;
