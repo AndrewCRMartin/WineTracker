@@ -8,6 +8,7 @@ all :   index.html
 	cp *.sql  $(DEST)
 	cp *.html $(DEST)
 	cp *.css  $(DEST)
+	cp *.tt   $(DEST)
 
 index.html : index.tt $(INCLUDES)
 	tpage $< >$@

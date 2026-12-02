@@ -23,6 +23,7 @@
     
     <!-- And my own useful extras -->
     <link href="mpcss.css" rel="stylesheet" /> 
+    <link href="table.css" rel="stylesheet" /> 
     
     <!-- Any style information from the web page -->
     <style type='text/css'>

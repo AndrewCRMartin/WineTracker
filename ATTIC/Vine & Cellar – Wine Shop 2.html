@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vine &amp; Cellar – Wine Shop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Karla:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#f6f1f2;--ink:#2a0e1a;--muted:#6d5560;--card:#ffffff;--line:#e2d3d8;
+  --red:#7b1e3a;--rose:#c4566e;--gold:#8a7a1c;--tawny:#8c4a1f;--on:#fff;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#1e0a13;--ink:#f6e9ed;--muted:#b99ba6;--card:#2b1220;--line:#4a2437;
+  --red:#a02a4c;--rose:#c4566e;--gold:#a39428;--tawny:#a85d28;
+}}
+:root[data-theme="dark"]{
+  --bg:#1e0a13;--ink:#f6e9ed;--muted:#b99ba6;--card:#2b1220;--line:#4a2437;
+  --red:#a02a4c;--rose:#c4566e;--gold:#a39428;--tawny:#a85d28;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 1.05rem/1.55 Karla,system-ui,sans-serif}
+.wrap{max-width:960px;margin:0 auto;padding:0 20px 56px}
+header{padding:44px 0 28px}
+h1{font:700 clamp(2.4rem,8vw,4.2rem)/1 Fraunces,Georgia,serif;margin:0 0 12px;letter-spacing:-.02em}
+header p{margin:0;max-width:34em;color:var(--muted)}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.tile{
+  font:inherit;color:var(--on);border:0;border-radius:18px;cursor:pointer;text-align:left;
+  min-height:150px;padding:20px;display:flex;flex-direction:column;justify-content:space-between;
+  outline-offset:3px;transition:transform .15s,box-shadow .15s;
+}
+.tile:active{transform:scale(.98)}
+.tile .t{font:700 clamp(1.5rem,5vw,2.2rem)/1.1 Fraunces,Georgia,serif}
+.tile .v{font-size:1rem;opacity:.9;position:relative;z-index:1}
+.tile .t{position:relative;z-index:1}
+.tile{position:relative;overflow:hidden}
+.bot{position:absolute;right:16px;bottom:0;height:112px;width:37px;pointer-events:none}
+.trio{position:absolute;right:14px;bottom:0;display:flex;align-items:flex-end;gap:5px;pointer-events:none}
+.trio svg{display:block}
+.s1{height:50px;width:17px}.s2{height:82px;width:27px}.s3{height:112px;width:37px}
+@media (max-width:520px){.bot{height:92px;width:31px;right:10px}.s1{height:42px;width:14px}.s2{height:68px;width:23px}.s3{height:92px;width:31px}.trio{right:10px}}
+.tile[aria-expanded="true"]{box-shadow:0 0 0 4px var(--ink)}
+.tile:focus-visible{outline:3px solid var(--ink)}
+.t-region{background:var(--red)}.t-price{background:var(--rose)}
+.t-status{background:var(--gold)}.t-size{background:var(--tawny)}
+#panel{margin:14px 0 0;padding:18px;border:1px solid var(--line);background:var(--card);border-radius:18px}
+#panel[hidden]{display:none}
+#panel h2{font:700 1.2rem Fraunces,Georgia,serif;margin:0 0 12px}
+.chips{display:flex;flex-wrap:wrap;gap:10px}
+.chip{font:600 1rem Karla,sans-serif;padding:12px 18px;min-height:48px;border-radius:999px;border:2px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip:focus-visible{outline:3px solid var(--rose);outline-offset:2px}
+.bar{display:flex;justify-content:space-between;align-items:center;margin:36px 0 12px;gap:12px;flex-wrap:wrap}
+.bar h2{font:700 1.6rem Fraunces,Georgia,serif;margin:0}
+.reset{font:600 1rem Karla,sans-serif;background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;padding:10px 0}
+.list{display:grid;gap:12px}
+.wine{display:grid;grid-template-columns:1fr auto;gap:4px 16px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.wine b{font:700 1.15rem Fraunces,Georgia,serif}
+.wine .meta{color:var(--muted);font-size:.95rem;grid-column:1}
+.wine .price{font:700 1.3rem Fraunces,Georgia,serif;grid-row:1/3;grid-column:2;align-self:center}
+.badge{display:inline-block;font-weight:600;font-size:.85rem;padding:2px 10px;border-radius:999px;border:1px solid var(--line);margin-left:6px}
+.empty{padding:28px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:14px}
+@media (max-width:520px){.tile{min-height:128px;padding:16px}}
+@media (prefers-reduced-motion:reduce){.tile{transition:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="bx" viewBox="0 0 40 120"><path d="M16 2h8v34c0 8 12 14 12 28v50a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V64c0-14 12-20 12-28z" fill="rgba(255,255,255,.3)"/><rect x="15" y="2" width="10" height="14" rx="2" fill="rgba(0,0,0,.35)"/><rect x="8" y="76" width="24" height="28" rx="2" fill="rgba(255,255,255,.75)"/><rect x="12" y="84" width="16" height="3" fill="rgba(0,0,0,.35)"/></symbol>
+<symbol id="sp" viewBox="0 0 40 120"><path d="M15 2h10v30c0 10 13 18 13 36v46a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V68c0-18 13-26 13-36z" fill="rgba(255,255,255,.3)"/><rect x="13" y="2" width="14" height="26" rx="2" fill="rgba(0,0,0,.35)"/><rect x="6" y="78" width="28" height="26" rx="2" fill="rgba(255,255,255,.75)"/><circle cx="20" cy="91" r="6" fill="rgba(0,0,0,.3)"/></symbol>
+<symbol id="hk" viewBox="0 0 40 120"><path d="M16 2h8v50c0 6 8 10 8 22v40a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4V74c0-12 8-16 8-22z" fill="rgba(255,255,255,.3)"/><rect x="15" y="2" width="10" height="12" rx="2" fill="rgba(0,0,0,.35)"/><rect x="10" y="82" width="20" height="24" rx="2" fill="rgba(255,255,255,.75)"/><rect x="14" y="90" width="12" height="3" fill="rgba(0,0,0,.35)"/></symbol>
+</defs></svg>
+<div class="wrap">
+<header>
+  <h1>Vine &amp; Cellar</h1>
+  <p>Independent wine merchants since 1994. Choose how you’d like to browse our shelves.</p>
+</header>
+
+<div class="tiles" role="group" aria-label="Browse wines by">
+  <button class="tile t-region" data-k="region" aria-expanded="false"><span class="t">Region</span><span class="v">Any region</span><svg class="bot" aria-hidden="true"><use href="#bx"/></svg></button>
+  <button class="tile t-price" data-k="price" aria-expanded="false"><span class="t">Price</span><span class="v">Any price</span><svg class="bot" aria-hidden="true"><use href="#sp"/></svg></button>
+  <button class="tile t-status" data-k="status" aria-expanded="false"><span class="t">Status</span><span class="v">Any status</span><svg class="bot" aria-hidden="true"><use href="#hk"/></svg></button>
+  <button class="tile t-size" data-k="size" aria-expanded="false"><span class="t">Bottle size</span><span class="v">Any size</span><span class="trio" aria-hidden="true"><svg class="s1"><use href="#bx"/></svg><svg class="s2"><use href="#bx"/></svg><svg class="s3"><use href="#bx"/></svg></span></button>
+</div>
+
+<section id="panel" hidden aria-live="polite"></section>
+
+<div class="bar"><h2 id="count">Wines</h2><button class="reset" id="reset">Clear all filters</button></div>
+<div class="list" id="list"></div>
+</div>
+
+<script>
+var OPTS={
+  region:["France","Italy","Spain","USA","Argentina","Australia"],
+  price:["Under £15","£15–£30","£30–£60","£60 and over"],
+  status:["In stock","Low stock","Arriving soon","Sold out"],
+  size:["Half (375 ml)","Standard (750 ml)","Magnum (1.5 L)","Jeroboam (3 L)"]
+};
+var TITLES={region:"Choose a region",price:"Choose a price range",status:"Choose availability",size:"Choose a bottle size"};
+var ANY={region:"Any region",price:"Any price",status:"Any status",size:"Any size"};
+var WINES=[
+  ["Clos des Alouettes Rouge","France","Rhône Valley",24,"In stock",1],
+  ["Domaine Verrier Meursault","France","Burgundy",68,"Low stock",1],
+  ["Castello Bellavista Chianti Classico","Italy","Tuscany",19,"In stock",1],
+  ["Tenuta Rossa Barolo","Italy","Piedmont",54,"Arriving soon",2],
+  ["Bodega Santa Lucía Rioja Reserva","Spain","Rioja",14,"In stock",1],
+  ["Redwood Ridge Cabernet","USA","Napa Valley",72,"In stock",2],
+  ["Altos del Viento Malbec","Argentina","Mendoza",12,"In stock",1],
+  ["Eden Hill Riesling","Australia","Eden Valley",16,"Sold out",1],
+  ["Château Pierrefeu Sauternes","France","Bordeaux",28,"Low stock",0],
+  ["Marqués del Sol Cava Brut","Spain","Penedès",13,"Arriving soon",3]
+];
+var S={region:null,price:null,status:null,size:null},open=null;
+function band(p){return p<15?0:p<30?1:p<60?2:3}
+function match(w){
+  if(S.region!==null&&w[1]!==OPTS.region[S.region])return false;
+  if(S.price!==null&&band(w[3])!==S.price)return false;
+  if(S.status!==null&&w[4]!==OPTS.status[S.status])return false;
+  if(S.size!==null&&w[5]!==S.size)return false;
+  return true;
+}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}
+function render(){
+  document.querySelectorAll(".tile").forEach(function(b){
+    var k=b.dataset.k;
+    b.setAttribute("aria-expanded",open===k);
+    b.querySelector(".v").textContent=S[k]===null?ANY[k]:OPTS[k][S[k]];
+  });
+  var p=document.getElementById("panel");
+  p.innerHTML="";
+  if(open){
+    p.hidden=false;
+    p.appendChild(el("h2","",TITLES[open]));
+    var c=el("div","chips");
+    var all=el("button","chip","Any");all.setAttribute("aria-pressed",S[open]===null);
+    all.onclick=function(){S[open]=null;render()};c.appendChild(all);
+    OPTS[open].forEach(function(o,i){
+      var b=el("button","chip",o);b.setAttribute("aria-pressed",S[open]===i);
+      b.onclick=function(){S[open]=i;render()};c.appendChild(b);
+    });
+    p.appendChild(c);
+  }else p.hidden=true;
+  var L=document.getElementById("list");L.innerHTML="";
+  var r=WINES.filter(match);
+  document.getElementById("count").textContent=r.length+(r.length===1?" wine":" wines");
+  if(!r.length)L.appendChild(el("div","empty","No wines match these filters. Clear a filter to see more."));
+  r.forEach(function(w){
+    var d=el("div","wine");
+    var n=el("b","",w[0]);d.appendChild(n);
+    d.appendChild(el("span","price","£"+w[3]));
+    var m=el("span","meta",w[2]+", "+w[1]+" · "+OPTS.size[w[5]]);
+    m.appendChild(el("span","badge",w[4]));
+    d.appendChild(m);L.appendChild(d);
+  });
+}
+document.querySelectorAll(".tile").forEach(function(b){
+  b.onclick=function(){open=open===b.dataset.k?null:b.dataset.k;render()};
+});
+document.getElementById("reset").onclick=function(){S={region:null,price:null,status:null,size:null};open=null;render()};
+render();
+</script>
+</body>
+</html>

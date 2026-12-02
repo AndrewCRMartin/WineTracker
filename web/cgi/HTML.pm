@@ -71,40 +71,10 @@ sub PrintCell
 
 sub PrintHeader
 {
-print <<__EOF;
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Full Data</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            margin: 20px;
-        }
-        .table-container {
-            max-height: calc(100vh - 100px); /* Set a max height for the scrollable area */
-            overflow-y: auto; /* Enable vertical scrolling */
-            border: 1px solid #ccc; /* Add a border for aesthetics */
-        }
-        table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-        th, td {
-            border: 1px solid #999;
-            padding: 8px;
-            text-align: left;
-        }
-        th {
-            background-color: #f2f2f2;
-        }
-    </style>
-</head>
-<body>
-    <h1>Wine Tracker</h1>
-__EOF
+    my $header = `cat header.tt`;
+    print $header;
+    my $menu = `cat menu.tt`;
+    print $menu;
 }
 
 
@@ -162,10 +132,8 @@ __EOF
 
 sub PrintFooter
 {
-    print <<__EOF;
-</body>
-</html>
-__EOF
+    my $footer = `cat footer.tt`;
+    print $footer;
 }
 
 1;
