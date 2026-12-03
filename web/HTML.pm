@@ -76,13 +76,6 @@ sub PrintCell
     print "<td>$data</td>";
 }
 
-sub PrintHeader
-{
-    my $header = `cat header.inc`;
-    print $header;
-}
-
-
 sub PrintTableHeader
 {
     my(@headings) = @_;

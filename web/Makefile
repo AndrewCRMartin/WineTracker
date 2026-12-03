@@ -1,6 +1,7 @@
 DEST=/home/httpd/html/winetracker
-INCLUDES=header.tt menu.tt footer.tt svg.tt navbar.tt
-all :   index.html claude.html listregions.cgi
+INCLUDES=header.tt footer.tt svg.tt navbar.tt
+TARGETS=index.html listregions.cgi
+all :   $(TARGETS)
 	cp *.cgi $(DEST)
 	chmod +x $(DEST)/*.cgi
 	cp *.pm $(DEST)
@@ -16,3 +17,7 @@ index.html : index.tt $(INCLUDES)
 listregions.cgi : listregions.tt $(INCLUDES)
 	tpage --define regionsactive='active' $< >$@
 
+
+
+clean :
+	rm $(TARGETS)
