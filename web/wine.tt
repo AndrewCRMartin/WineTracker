@@ -6,13 +6,11 @@ use CGI;
 use DBI;
 use HTML;
 use config;
-    
 
 my $cgi = new CGI;
 print $cgi->header();
 $::dbh = DBI->connect($config::dbsource);
 # $::url = $::cgi->self_url;
-
 
 my $nRows=0;
 my $nCols=0;
@@ -25,16 +23,347 @@ my $sql = HTML::ReadSQL("wine.sql");
 my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql, ($wineid));
 
 my @headings = HTML::CreateHeadings($fields);
+my %data = ();
+for(my $col=0; $col<$nCols; $col++)
+{
+    $data{$headings[$col]} = $data[0][$col];
+}
 
-HTML::PrintTableHeader(@headings);
-HTML::PrintRows($nRows, $nCols, @data);
+FixPrice(\%data, 'Price');
+FixPrice(\%data, 'Cprice');
+FixData(\%data, 'Location', 'Unknown');
+FixData(\%data, 'Bracket', '-');
+FixData(\%data, 'Producer', '-');
+FixData(\%data, 'Vendor', '-');
+my $bottleType = SetBottleType($data{'Region'});
+my $colour     = SetColour($data{'Type'});
 
-HTML::PrintTableFooter();
-HTML::PrintFooter();
+my @bottleImgSizes = SetBottleImgSize($data{'Size'});
+my $bottleSize     = SetBottleSize($data{'Size'});
+my $prodWine       = SetProducerWine($data{'Producer'}, $data{'Wine'});
+
+print <<__EOF;
+
+[% INCLUDE "svg.tt" %]
+    
+<div class="wrap">
+<div class="top">
+    <h1>$prodWine</h1>    
+    <a class="back" href="#" onclick="window.history.back();">Go back</a>
+</div>
+__EOF
+
+PrintHero(\%data, \@bottleImgSizes);
+
+print <<__EOF;
+  <div class="info">
+    <div class="chips"><span class="chip c1" style="background:var($colour) !important;">$data{'Type'}</span><span class="chip">$data{'Status'}</span></div>
+<!--    <h1 style="font-size: 200%; margin-left: 0; padding-left: 0;">$data{'Producer'} $data{'Wine'}</h1>
+-->
+    <h1 style="font-size: 200%; margin-left: 0; padding-left: 0;">$data{'Vintage'} - $data{'Region'}</h1>
+<!--    <p class="sub">$data{'Vintage'} - $data{'Region'}</p> -->
+    <div class="price" style="background:var($colour) !important;">
+      <span class="now">$data{'Price'}</span><span class="save">$data{'Cprice'}</span>
+    </div>
+    <div class="stockrow">
+      <div class="box"><div class="k">In stock</div><div class="v">$data{'Bottles'} bottles</div><div class="n"></div></div>
+      <div class="box"><div class="k">Location</div><div class="v">$data{'Location'}</div><div class="n"></div></div>
+    </div>
+  </div>
+</section>
+
+<h2>Wine details</h2>
+<dl class="facts">
+  <div class="box"><dt>Wine name</dt><dd>$data{'Wine'}</dd></div>
+  <div class="box"><dt>Vintage</dt><dd>$data{'Vintage'}</dd></div>
+  <div class="box"><dt>Producer</dt><dd>$data{'Producer'}</dd></div>
+  <div class="box"><dt>Type</dt><dd>$data{'Type'}</dd></div>
+  <div class="box"><dt>Region</dt><dd>$data{'Region'}</dd></div>
+  <div class="box"><dt>Bottle size</dt><dd>$bottleSize</dd></div>
+  <div class="box"><dt>Bracket</dt><dd>$data{'Bracket'}</dd></div>
+  <div class="box"><dt>Status</dt><dd>$data{'Status'}</dd></div>
+  <div class="box"><dt>Location</dt><dd>$data{'Location'}</dd></div>
+<!--  <div class="box"><dt>Updated</dt><dd><time datetime="2026-10-14">14 October 2026</time></dd></div> -->
+  <div class="box"><dt>Price</dt><dd>$data{'Price'}</dd></div>
+  <div class="box"><dt>Current price</dt><dd>$data{'Cprice'}</dd></div>
+  <div class="box"><dt>Bought from</dt><dd>$data{'Vendor'}</dd></div>
+</dl>
+__EOF
+
+PrintDrinkingWindow($data{'Drink'}, $data{'Vintage'});
+PrintTastingNotes();
+PrintCriticScores();
+PrintFooter();
+
+sub PrintFooter
+{
+    print <<__EOF;
+</div>
+</body>
+</html>
+__EOF
+}
 
 sub PrintHeader
 {
     print <<__EOF;
-    [% INCLUDE "header.tt" %]
+    [% INCLUDE "header.tt" css='wine.css' %]
 __EOF
+}
+
+sub FixData
+{
+    my ($hData, $key, $new) = @_;
+    my $datum = $$hData{$key};
+    $datum =~ s/^\s+//;
+    $$hData{$key} = $new if($datum eq '');
+}
+
+sub FixPrice
+{
+    my ($hData, $key) = @_;
+    my $datum = $$hData{$key};
+    $datum =~ s/^\s+//;
+    if(scalar($datum) == 0)
+    {
+        $$hData{$key} = "NA";
+    }
+    else
+    {
+        $$hData{$key} = sprintf("&pound;%.2f", $datum);
+    }
+}
+
+sub SetBottleType
+{
+    my($region) = @_;
+
+    my $bottleType = "bx";
+    $bottleType = "bg" if(($region =~ /Burgundy/i)||($region =~ /Chablis/i));
+    $bottleType = "sp" if(($region =~ /Champagne/i)||($region =~ /Sparking/i));
+    $bottleType = "hk" if(($region =~ /Alsace/i)||($region =~ /Germany/i));
+    $bottleType = "sp" if(($region =~ /Champagne/i)||($region =~ /Sparking/i));
+
+    return($bottleType);
+}
+
+sub SetColour
+{
+    my ($type) = @_;
+    $type =~ s/\s//g;
+    my $colour = '--red';
+
+    $colour = '--gold' if($type eq 'White');
+    $colour = '--gold' if($type eq 'Champagne');
+    $colour = '--gold' if($type eq 'Dessert');
+    $colour = '--rose' if($type eq 'Rose');
+    $colour = '--tawny' if($type eq 'Port');
+
+    return($colour);
+}
+
+sub SetBottleImgSize
+{
+    my ($size) = @_;
+    $size =~ s/\s//g;
+
+    my @sizes = ();
+    # Default 'bottle'
+    $sizes[0] = "data-off";
+    $sizes[1] = "data-on";
+    $sizes[2] = "data-off";
+
+    if($size eq "Half")
+    {
+        $sizes[0] = "data-on";
+        $sizes[1] = "data-off";
+        $sizes[2] = "data-off";
+    }
+    if($size eq "Magnum")
+    {
+        $sizes[0] = "data-off";
+        $sizes[1] = "data-off";
+        $sizes[2] = "data-on";
+    }
+        
+    return(@sizes);
+}
+
+sub SetBottleSize
+{
+    my ($size) = @_;
+    $size =~ s/\s//g;
+
+    # Default 'bottle'
+    my $volume = "75&nbsp;cl (750&nbsp;ml)";
+
+    if($size eq "Half")
+    {
+        $volume = "37.5&nbsp;cl (375&nbsp;ml)";
+    }
+    if($size eq "Magnum")
+    {
+        $volume = "150&nbsp;cl (1.5&nbsp;l)";
+    }
+        
+    return($volume);
+}
+
+sub SetProducerWine
+{
+    my($prod, $wine) = @_;
+    my $prodWine = "$prod $wine";
+    $prodWine = "$wine" if($prod eq '-');
+    return($prodWine);
+}
+        
+sub PrintTastingNotes
+{
+    my ($notes) = @_;
+    $notes =~ s/^\s+//;
+    $notes =~ s/\s+$//;
+    if(length($notes))
+    {
+    print <<__EOF;
+<h2>Tasting notes</h2>
+<div class="notes">
+<!--
+  <div><p><b>Nose</b>Blackcurrant, cedar and violets, with a hint of pencil shavings and warm earth.</p>
+  <p><b>Palate</b>Full and polished. Dense cassis fruit, fine-grained tannins and a savoury, graphite edge.</p></div>
+  <div><p><b>Finish</b>Long and structured, with a lingering note of dark chocolate and sweet tobacco.</p>
+  <p><b>Serve with</b>Roast lamb, aged hard cheeses or a mushroom wellington. Decant for an hour first.</p></div>
+-->
+</div>
+__EOF
+    }
+}
+
+sub PrintCriticScores
+{
+    my (@critics) = @_;
+    if(scalar(@critics))
+    {
+        print <<__EOF;
+<h2>Critic scores</h2>
+    <div class="scores">
+    <!--
+    <div class="score"><div class="pts">95<small>/100</small></div><div class="who">Wine Quarterly</div><div class="dt">Tasted March 2024</div></div>
+    <div class="score"><div class="pts">93<small>/100</small></div><div class="who">Vinous Journal</div><div class="dt">Tasted June 2023</div></div>
+    <div class="score"><div class="pts">18<small>/20</small></div><div class="who">The Harvest Guide</div><div class="dt">Tasted January 2025</div></div>
+    -->
+    </div>
+__EOF
+    }
+}
+
+sub PrintDrinkingWindow
+{
+    my ($drink, $vint) = @_;
+    $drink =~ s/\s//g;
+
+    if($drink ne '')
+    {
+        if($drink =~ /(\d*)-(\d*)/)
+        {
+            my $from = $1;
+            my $to   = $2;
+            my @lt = localtime;
+            my $now  = $lt[5] + 1900 + $lt[7] / 365;
+            my $end  = 2070;
+            my $span = $end - $vint;
+            my $verdict = $now < $from     ? "Not ready – from $from"
+                : $now > $to + 1   ? 'Drink up!'
+                :                    'Ready to drink';
+            my $pc   = sub { my $x = shift; $x = 0 if $x < 0; $x = 100 if $x > 100; sprintf '%.1f', $x };
+            my @args = ($from, $to, $verdict,
+                        $pc->(($from - $vint) / $span * 100),   # where the green fill starts
+                        $pc->(($to - $from)   / $span * 100),   # how wide it is
+                        $pc->(($now - $vint)  / $span * 100),   # where "today" sits
+                        $vint, $from, $to, $end);               # the four year labels
+    
+            my $html = sprintf <<'__EOF', @args;
+<h2>Drinking window</h2>
+<div class="window">
+  <div class="row"><span>Drink %d - %d</span><span>%s</span></div>
+  <div class="track"><div class="fill" style="left:%s%%;width:%s%%"></div><div class="mark" style="left:%s%%"></div></div>
+  <div class="ticks"><span>%d</span><span>%d</span><span>%d</span><span>%d</span></div>
+
+</div>
+__EOF
+            print $html;
+        }
+    }
+}
+
+sub PrintHero
+{
+    my($hData, $aBottleImgSizes) = @_;
+    my $wine   = $$hData{'Wine'};
+    my @words  = split(/\s+/, $wine);
+    my $result = '';
+    my $len    = 0;
+    my $maxlen = 7;
+
+    my $ypos   = SetYPos($$hData{'Region'});
+
+    print <<__EOF;
+<section class="hero">
+  <div class="stage" style="background:var($colour) !important;" role="img" aria-label="Illustration of a 750 ml Bordeaux bottle beside half, standard and magnum sizes">
+    <span class="tag">$$hData{"Region"}</span>
+    <svg class="big" viewBox="0 0 40 120" aria-hidden="true">
+    <use href="#$bottleType"/>
+__EOF
+
+    foreach my $word(@words)
+    {
+        $result .= ' ' if($result ne '');
+        $result .= $word;
+        $len += length($word);
+        if($len > $maxlen)
+        {
+            print <<__EOF;
+<text x="20" y="$ypos" text-anchor="middle" font-size="2.6" font-weight="700" font-family="Georgia,serif" fill="rgba(0,0,0,.65)">$result</text>
+__EOF
+            $len = 0;
+            $result = '';
+            $ypos += 3;
+        }
+    }
+    if($result ne '')
+    {
+        print <<__EOF;
+<text x="20" y="$ypos" text-anchor="middle" font-size="2.6" font-weight="700" font-family="Georgia,serif" fill="rgba(0,0,0,.65)">$result</text>
+__EOF
+    }
+
+    $ypos += 3;
+    print <<__EOF;
+      <text x="20" y="$ypos" text-anchor="middle" font-size="2.6" font-weight="700" font-family="Georgia,serif" fill="rgba(0,0,0,.65)">$$hData{'Producer'}</text>
+__EOF
+    $ypos += 6;
+    print <<__EOF;
+      <text x="20" y="$ypos" text-anchor="middle" font-size="4.6" font-weight="700" font-family="Georgia,serif" fill="rgba(0,0,0,.7)">$$hData{'Vintage'}</text>
+__EOF
+    print <<__EOF;
+    </svg>
+    <div class="sizes" aria-hidden="true">
+      <figure $$aBottleImgSizes[0]><svg width="17" height="50"><use href="#$bottleType"/></svg>375 ml</figure>
+      <figure $$aBottleImgSizes[1]><svg width="27" height="82"><use href="#$bottleType"/></svg>750 ml</figure>
+      <figure $$aBottleImgSizes[2]><svg width="37" height="112"><use href="#$bottleType"/></svg>1.5 L</figure>
+    </div>
+  </div>
+__EOF
+}
+
+sub SetYPos
+{
+    my($region) = @_;
+    my $bottleType = SetBottleType($region);
+
+    return(82) if($bottleType eq "bx");
+    return(82) if($bottleType eq "sp");
+    return(87) if($bottleType eq "hk");
+    return(82) if($bottleType eq "bg");
+
+    return(82);
 }

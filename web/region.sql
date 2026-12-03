@@ -17,7 +17,8 @@ WHERE
    c.winenameid = w.winenameid AND
    c.prodid     = p.prodid AND
    c.regionid   = r.regionid AND
-   c.typeid     = t.typeid AND 
+   c.typeid     = t.typeid AND
+   c.bottles    > 0        AND
    r.name       = ?
 ORDER BY
    t.name, w.name, p.name, c.vintage, c.bracket

@@ -10,10 +10,8 @@
               href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.5/css/bootstrap.min.css"
               crossorigin="anonymous" />
     -->
-    <link href="winetracker.css" rel="stylesheet" />
+    <link href="[% css %]" rel="stylesheet" />
     <link href="navbar.css" rel="stylesheet" />
- 
-
     <link href="table.css" rel="stylesheet" /> 
     
   </head>

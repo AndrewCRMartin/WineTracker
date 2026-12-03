@@ -24,6 +24,8 @@ PrintHeader();
 my $sql = HTML::ReadSQL("region.sql");
 my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql, ($region));
 
+print("<h1>$region</h1>\n");
+
 my @headings = HTML::CreateHeadings($fields);
 
 HTML::PrintTableHeader(@headings);
@@ -35,6 +37,6 @@ HTML::PrintFooter();
 sub PrintHeader
 {
     print <<__EOF;
-    [% INCLUDE "header.tt" %]
+    [% INCLUDE "header.tt" css='winetracker.css' %]
 __EOF
 }

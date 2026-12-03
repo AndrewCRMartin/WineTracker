@@ -20,7 +20,7 @@ PrintHeader();
 my $sql = HTML::ReadSQL("listregions.sql");
 my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql);
 
-print("<h1>Region</h1>\n");
+print("<h1>Regions</h1>\n");
 
 #my @headings = HTML::CreateHeadings($fields);
 #HTML::PrintTableHeader(@headings);
@@ -67,7 +67,7 @@ sub PrintLinkCell
 sub PrintHeader
 {
     print <<__EOF;
-    [% INCLUDE "header.tt" %]
+    [% INCLUDE "header.tt" css='winetracker.css' %]
 __EOF
 }
 
