@@ -16,13 +16,16 @@ my $nRows=0;
 my $nCols=0;
 my @data=();
 
-HTML::PrintHeader();
+PrintHeader();
 my $sql = HTML::ReadSQL("listregions.sql");
 my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql);
 
-my @headings = HTML::CreateHeadings($fields);
+print("<h1>Region</h1>\n");
 
-HTML::PrintTableHeader(@headings);
+#my @headings = HTML::CreateHeadings($fields);
+#HTML::PrintTableHeader(@headings);
+
+HTML::PrintTableHeader();
 PrintLinkRows($nRows, $nCols, @data);
 HTML::PrintTableFooter();
 HTML::PrintFooter();
@@ -42,12 +45,17 @@ sub PrintLinkRow
 {
     my($row, $nCols, @data) = @_;
 
-    print "<tr>\n";
-    for(my $col=0; $col<$nCols; $col++)
+    my $firstCell = $data[$row][0];
+    $firstCell =~ s/^\s+//;
+    if($firstCell ne '')
     {
-        PrintLinkCell("region.cgi", $data[$row][$col]);
+        print "<tr>\n";
+        for(my $col=0; $col<$nCols; $col++)
+        {
+            PrintLinkCell("region.cgi", $data[$row][$col]);
+        }
+        print("\n</tr>\n");
     }
-    print("\n</tr>\n");
 }
 
 sub PrintLinkCell
@@ -56,5 +64,10 @@ sub PrintLinkCell
     print "<td><a href=\"$cgiscript?region=$data\">$data</a></td>";
 }
 
-
+sub PrintHeader
+{
+    print <<__EOF;
+    [% INCLUDE "header.tt" %]
+__EOF
+}
 

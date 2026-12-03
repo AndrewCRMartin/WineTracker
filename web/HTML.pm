@@ -78,10 +78,8 @@ sub PrintCell
 
 sub PrintHeader
 {
-    my $header = `cat header.tt`;
+    my $header = `cat header.inc`;
     print $header;
-    my $menu = `cat menu.tt`;
-    print $menu;
 }
 
 
@@ -92,18 +90,23 @@ sub PrintTableHeader
     print <<__EOF;
 <div class="table-container">
     <table>
+__EOF
+    if(scalar(@headings))
+    {
+        print <<__EOF;
         <thead>
             <tr>
 __EOF
-    foreach my $heading (@headings)
-    {
-        print "<th>$heading</th>\n";
-    }
-    print <<__EOF;
+            foreach my $heading (@headings)
+        {
+            print "<th>$heading</th>\n";
+        }
+        print <<__EOF;
         </tr>
         </thead>
     <tbody>
 __EOF
+    }
 }
 
 sub PrintRows

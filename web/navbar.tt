@@ -1,14 +1,14 @@
 <!-- Fixed navbar -->
 <div class="navbar">
   <ul>  
-    <li class="navhead"><a href='./index.html'>Wine Tracker</a></li>
-    <li class="[%regionsactive%]"><a href='./listregions.cgi'>Region</a></li>
-    <li class="[% priceactive%]"><a href='./scrollable.cgi'>Price</a></li>
-    <li class="[% inbondactive%]"><a href='./scrollable.cgi'>In-bond</a></li>
-    <li class="[% sizeactive%]"><a href='./scrollable.cgi'>Size</a></li>
-    <li class="[% drinkactive%]"><a href='./scrollable.cgi'>Drink</a></li>
-    <li class="[% vintageactive%]"><a href='./scrollable.cgi'>Vintage</a></li>
-    <li class="[% allactive%]"><a href='./scrollable.cgi'>Everything</a></li>
+    <li class="navfont navhead"><a href='./index.html'>Wine Tracker</a></li>
+    <li class="navfont [% regionsactive %]"><a href='./listregions.cgi'>Region</a></li>
+    <li class="navfont [% priceactive %]"><a href='./scrollable.cgi'>Price</a></li>
+    <li class="navfont [% inbondactive %]"><a href='./scrollable.cgi'>In-bond</a></li>
+    <li class="navfont [% sizeactive %]"><a href='./scrollable.cgi'>Size</a></li>
+    <li class="navfont [% drinkactive %]"><a href='./scrollable.cgi'>Drink</a></li>
+    <li class="navfont [% vintageactive %]"><a href='./scrollable.cgi'>Vintage</a></li>
+    <li class="navfont [% allactive %]"><a href='./scrollable.cgi'>Everything</a></li>
   </ul>
 </div>
 
