@@ -312,6 +312,7 @@ sub PrintHero
     <span class="tag">$$hData{"Region"}</span>
     <svg class="big" viewBox="0 0 40 120" aria-hidden="true">
     <use href="#$bottleType"/>
+
 __EOF
 
     foreach my $word(@words)
@@ -346,6 +347,7 @@ __EOF
 __EOF
     print <<__EOF;
     </svg>
+
     <div class="sizes" aria-hidden="true">
       <figure $$aBottleImgSizes[0]><svg width="17" height="50"><use href="#$bottleType"/></svg>375 ml</figure>
       <figure $$aBottleImgSizes[1]><svg width="27" height="82"><use href="#$bottleType"/></svg>750 ml</figure>

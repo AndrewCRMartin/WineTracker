@@ -227,7 +227,13 @@ header p{
 
 td a {
     text-decoration: none;
-    color: black;
+    color:var(--ink);
+
+}
+
+th {
+    background: var(--muted) !important;
+    color: var(--bg) !important;
 }
 
 h1 {
