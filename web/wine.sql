@@ -1,19 +1,30 @@
 SELECT
+   r.name AS region,
+   p.name AS producer,   
    w.name AS wine,
    c.vintage,
-   p.name AS producer,   
    c.bracket,
    c.bottles,
    x.name AS size,
    c.price,
+   c.cprice,
+   c.updated,
    c.drink,
-   t.name as type
+   c.notes,
+   c.scores,
+   t.name as type,
+   l.name as location,
+   s.name as status,
+   v.name as vendor
 FROM
    collection c,
    winenames w,
    producers p,
    types t,
+   locations l,
+   status s,
    region r,
+   vendor v,
    sizes  x
 WHERE
    c.winenameid = w.winenameid AND
@@ -21,7 +32,8 @@ WHERE
    c.regionid   = r.regionid AND
    c.sizeid     = x.sizeid AND
    c.typeid     = t.typeid AND 
-   r.name       = ?
-ORDER BY
-   t.name, w.name, p.name, c.vintage, c.bracket
+   c.locid      = l.locid AND
+   c.statusid   = s.statusid AND
+   c.vendorid   = v.vendorid AND
+   c.collectionid = ?
    

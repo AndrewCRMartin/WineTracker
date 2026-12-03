@@ -1,6 +1,6 @@
 DEST=/home/httpd/html/winetracker
 INCLUDES=header.tt footer.tt svg.tt navbar.tt
-TARGETS=index.html listregions.cgi
+TARGETS=index.html listregions.cgi region.cgi scrollable.cgi wine.cgi
 all :   $(TARGETS)
 	cp *.cgi $(DEST)
 	chmod +x $(DEST)/*.cgi
@@ -9,7 +9,6 @@ all :   $(TARGETS)
 	cp *.sql  $(DEST)
 	cp *.html $(DEST)
 	cp *.css  $(DEST)
-	cp *.inc  $(DEST)
 
 index.html : index.tt $(INCLUDES)
 	tpage $< > $@
@@ -17,7 +16,14 @@ index.html : index.tt $(INCLUDES)
 listregions.cgi : listregions.tt $(INCLUDES)
 	tpage --define regionsactive='active' $< >$@
 
+region.cgi : region.tt $(INCLUDES)
+	tpage --define regionsactive='active' $< >$@
 
+scrollable.cgi : scrollable.tt $(INCLUDES)
+	tpage --define allactive='active' $< >$@
+
+wine.cgi : wine.tt $(INCLUDES)
+	tpage $< >$@
 
 clean :
 	rm $(TARGETS)

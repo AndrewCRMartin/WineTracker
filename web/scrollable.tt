@@ -18,7 +18,7 @@ my $nRows=0;
 my $nCols=0;
 my @data=();
 
-HTML::PrintHeader();
+PrintHeader();
 my $sql = HTML::ReadSQL("fulltable.sql");
 my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql);
 
@@ -30,3 +30,9 @@ HTML::PrintRows($nRows, $nCols, @data);
 HTML::PrintTableFooter();
 HTML::PrintFooter();
 
+sub PrintHeader
+{
+    print <<__EOF;
+    [% INCLUDE "header.tt" %]
+__EOF
+}

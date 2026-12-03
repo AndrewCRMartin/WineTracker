@@ -1,5 +1,7 @@
 package HTML;
 
+@HTML::priceColumns = ();
+
 sub Include
 {
     my($file) = @_;
@@ -11,12 +13,20 @@ sub CreateHeadings
 {
     my ($fieldList) = @_;
     my @headings = split(/\,/, $fieldList);
-
+    my @theHeadings = ();
+    my $column = 0;
     foreach my $heading (@headings)
     {
-        $heading =~ s/([\w']+)/\u\L$1/;
+        $heading =~ s/\s//g;
+        if($heading ne "id")
+        {
+            push @HTML::priceColumn, $column if($heading =~ "price");
+            $heading =~ s/([\w']+)/\u\L$1/;
+            push @theHeadings, $heading;
+        }
+        $column++;
     }
-    return(@headings);
+    return(@theHeadings);
 }
 
 sub ReadSQL
@@ -72,8 +82,34 @@ sub RunSQL
 
 sub PrintCell
 {
-    my($data) = @_;
-    print "<td>$data</td>";
+    my($data, $wineID) = @_;
+    if($wineID >= 0)
+    {
+        print "<td><a href='./wine.cgi?id=$wineID'>$data</a></td>";
+    }
+    else
+    {
+        print "<td>$data</td>";
+    }
+}
+
+sub PrintPriceCell
+{
+    my($data, $wineID) = @_;
+    my $price = "-";
+    if(scalar($data) != 0)
+    {
+        $price = sprintf("&pound;%.2f", $data);
+    }
+    
+    if($wineID >= 0)
+    {
+        print "<td><a href='$wineID'>$price</a></td>";
+    }
+    else
+    {
+        print "<td>$price</td>";
+    }
 }
 
 sub PrintTableHeader
@@ -90,7 +126,7 @@ __EOF
         <thead>
             <tr>
 __EOF
-            foreach my $heading (@headings)
+        foreach my $heading (@headings)
         {
             print "<th>$heading</th>\n";
         }
@@ -105,21 +141,46 @@ __EOF
 sub PrintRows
 {
     my($nRows, $nCols, @data) = @_;
-    
+    my $withLink=0;
     for(my $row=0; $row<$nRows; $row++)
     {
-        PrintRow($row, $nCols, @data);
+        PrintRow($row, $nCols, $withLink, @data);
+    }
+}
+
+sub PrintWineLinkRows
+{
+    my($nRows, $nCols, @data) = @_;
+    my $withLink=1;
+    for(my $row=0; $row<$nRows; $row++)
+    {
+        PrintRow($row, $nCols, $withLink, @data);
     }
 }
 
 sub PrintRow
 {
-    my($row, $nCols, @data) = @_;
-
+    my($row, $nCols, $withLink, @data) = @_;
+    my $wineID = -1;
     print "<tr>\n";
     for(my $col=0; $col<$nCols; $col++)
     {
-        PrintCell($data[$row][$col]);
+        if($withLink && ($col == 0))
+        {
+            $wineID = $data[$row][0];
+        }
+        else
+        {
+            if(grep(/^$col$/, @HTML::priceColumn))
+            {
+                PrintPriceCell($data[$row][$col], $wineID);
+            }
+            else
+            {
+                PrintCell($data[$row][$col], $wineID);
+            }
+            $wineID = -1;
+        }
     }
     print("\n</tr>\n");
 }

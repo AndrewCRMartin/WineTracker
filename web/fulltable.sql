@@ -1,9 +1,9 @@
 SELECT
    r.name AS region,
-   c.bracket,
    p.name AS producer,   
    w.name AS wine,
    c.vintage,
+   c.bracket,
    c.bottles,
    x.name AS size,
    c.price,
