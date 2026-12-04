@@ -236,6 +236,10 @@ th {
     color: var(--bg) !important;
 }
 
+td {
+    padding: 2px !important;
+}
+
 h1 {
     font:700 clamp(1.5rem,5vw,2.2rem)/1.1 Fraunces,Georgia,serif;
     position:relative;z-index:1;

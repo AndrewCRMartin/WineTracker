@@ -1,0 +1,37 @@
+#!/usr/bin/perl
+use strict;
+use FindBin qw( $RealBin );
+use lib $RealBin;
+use CGI;
+use DBI;
+use HTML;
+use config;
+
+my $cgi = new CGI;
+print $cgi->header();
+$::dbh = DBI->connect($config::dbsource);
+# $::url = $::cgi->self_url;
+
+my $nRows=0;
+my $nCols=0;
+my @data=();
+
+PrintHeader();
+my $sql = HTML::ReadSQL("price.sql");
+my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql, (0.0, 1000.0));
+
+print("<h1>By Price</h1>\n");
+
+my @headings = HTML::CreateHeadings($fields);
+HTML::PrintTableHeader(@headings);
+HTML::PrintWineLinkRows($nRows, $nCols, @data);
+HTML::PrintTableFooter();
+HTML::PrintFooter();
+
+sub PrintHeader
+{
+    print <<__EOF;
+    [% INCLUDE "header.tt" css='winetracker.css' %]
+__EOF
+}
+
