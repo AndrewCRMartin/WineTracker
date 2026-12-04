@@ -1,6 +1,7 @@
 DEST=/home/httpd/html/winetracker
 INCLUDES=header.tt footer.tt svg.tt navbar.tt
-TARGETS=index.html listregions.cgi region.cgi scrollable.cgi wine.cgi price.cgi
+TARGETS=index.html listregions.cgi region.cgi scrollable.cgi \
+        wine.cgi price.cgi search.cgi
 
 all :   $(TARGETS)
 	cp *.cgi $(DEST)
@@ -25,6 +26,9 @@ price.cgi : price.tt $(INCLUDES)
 
 scrollable.cgi : scrollable.tt $(INCLUDES)
 	tpage --define allactive='active' $< >$@
+
+search.cgi : search.tt $(INCLUDES)
+	tpage $< >$@
 
 wine.cgi : wine.tt $(INCLUDES)
 	tpage $< >$@

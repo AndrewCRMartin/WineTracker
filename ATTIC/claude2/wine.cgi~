@@ -1,0 +1,213 @@
+#!/usr/bin/perl
+# One page for one wine:  wine.cgi?id=1&size=750
+# "id" picks the wine; "size" picks which bottle size (a row in the skus table) to show.
+use strict;
+use warnings;
+use utf8;
+use FindBin;
+use lib $FindBin::Bin;
+use CGI;
+use WineShop qw(dbh h money fmt_date fmt_month page_start page_end
+                %SIZE_SHORT %STATUS_LABEL %SYMBOL $LOW_STOCK);
+
+my $q  = CGI->new;
+my $db = dbh();
+
+# ---- 1. Fetch the data ------------------------------------------------------------
+my $id = $q->param('id') // '';
+my ($wine, $skus);
+if ($id =~ /^\d+$/) {
+    $wine = $db->selectrow_hashref(q{
+        SELECT w.*, p.name AS producer, r.country, r.region, r.subregion
+        FROM wines w
+        JOIN producers p ON p.id = w.producer_id
+        JOIN regions   r ON r.id = w.region_id
+        WHERE w.id = ?}, undef, $id);
+    $skus = $db->selectall_arrayref(q{
+        SELECT s.*, ws.name AS wholesaler
+        FROM skus s LEFT JOIN wholesalers ws ON ws.id = s.wholesaler_id
+        WHERE s.wine_id = ? ORDER BY s.bottle_size_ml}, { Slice => {} }, $id);
+}
+
+# Which bottle size? The requested one, else 750 ml, else the first one.
+my $want = $q->param('size') // '';
+$want = 750 unless $want =~ /^\d+$/;
+my ($sku) = grep { $_->{bottle_size_ml} == $want } @{ $skus || [] };
+$sku ||= (grep { $_->{bottle_size_ml} == 750 } @{ $skus || [] })[0] || ($skus || [])->[0];
+
+unless ($wine && $sku) {
+    page_start('Wine not found', 'detail.css', '404 Not Found');
+    print qq{<div class="wrap"><h1>Wine not found</h1><p><a href="index.cgi">← Back to all wines</a></p></div>\n};
+    page_end();
+    exit;
+}
+
+my $scores = $db->selectall_arrayref(
+    'SELECT critic, score, score_max, tasted_on FROM critic_scores WHERE wine_id = ? ORDER BY score_max DESC, score DESC',
+    { Slice => {} }, $id);
+
+# ---- 2. Work out what to display -------------------------------------------------------
+my $type     = $wine->{wine_type};
+my $list     = $sku->{price_pence};
+my $disc     = $sku->{discount_price_pence};
+my $has_disc = defined $disc && $disc < $list;
+my $save     = $has_disc ? sprintf('%d', ($list - $disc) / $list * 100 + 0.5) : 0;
+
+my $stock      = $sku->{stock};
+my $stock_note = $stock == 0       ? ($sku->{status} eq 'arriving' ? 'On order' : 'Sold out')
+               : $stock <= $LOW_STOCK ? 'Low stock – order soon'
+               :                      'Well stocked';
+
+my $region_line = join ', ', grep { defined } @{$wine}{qw(subregion region country)};
+my $name_line   = join ' · ', grep { defined } $wine->{vintage}, $region_line;
+
+# Drinking-window bar: scale runs from the vintage to 8 years after the window closes.
+my $window_html = '';
+my ($from, $to, $vint) = @{$wine}{qw(drink_from drink_to vintage)};
+if (defined $from && defined $to && defined $vint) {
+    my @lt   = localtime;
+    my $now  = $lt[5] + 1900 + $lt[7] / 365;
+    my $end  = $to + 8;
+    my $span = $end - $vint;
+    my $pc   = sub { my $x = shift; $x = 0 if $x < 0; $x = 100 if $x > 100; sprintf '%.1f', $x };
+    my $verdict = $now < $from     ? "Not ready – from $from"
+                : $now > $to + 1   ? 'Past its best'
+                :                    'Ready to drink';
+    my ($fill_left, $fill_w, $mark) = map { $pc->($_) }
+        ( ($from - $vint) / $span * 100,       # where the green fill starts
+          ($to   - $from) / $span * 100,       # how wide it is
+          ($now  - $vint) / $span * 100 );     # where "today" sits
+
+    # Year labels, placed at their true positions along the bar. Most important first;
+    # a label is dropped if that year is already shown (e.g. window starts in the vintage
+    # year) or it would sit too close to one already placed.
+    my @ticks;
+    for my $yr ($from, $to, $vint, $end) {
+        my $at = $pc->(($yr - $vint) / $span * 100);
+        next if grep { $_->{yr} == $yr || abs($_->{at} - $at) < 9 } @ticks;
+        push @ticks, { yr => $yr, at => $at };
+    }
+    my $ticks_html = join '', map {
+        my $shift = $_->{at} < 5 ? '0' : $_->{at} > 95 ? '-100%' : '-50%';   # keep end labels inside the bar
+        qq{<span style="left:$_->{at}%;transform:translateX($shift)">$_->{yr}</span>}
+    } sort { $a->{at} <=> $b->{at} } @ticks;
+
+    my @args = ($from, $to, $verdict, $fill_left, $fill_w, $mark, $ticks_html);
+    $window_html = sprintf <<'HTML', @args;
+<h2>Drinking window</h2>
+<div class="window">
+  <div class="row"><span>Drink %d – %d</span><span>%s</span></div>
+  <div class="track"><div class="fill" style="left:%s%%;width:%s%%"></div><div class="mark" style="left:%s%%"></div></div>
+  <div class="ticks">%s</div>
+</div>
+HTML
+}
+
+# The big bottle. The label text sits at a different height for each bottle shape.
+my $shape = $wine->{bottle_shape};
+my $sym   = $SYMBOL{$shape};
+my %LABEL = (bordeaux => [81.5, 98, 2.6, 4.6], burgundy  => [96, 102.5, 3.2, 4],
+             hock     => [88, 101, 2.2, 4],    sparkling => [83, 102, 2.4, 4]);
+my ($y1, $y2, $f1, $f2) = @{ $LABEL{$shape} };
+
+# The small bottles: one per size this wine comes in; the current one is highlighted.
+my %HEIGHT = (375 => 50, 750 => 82, 1500 => 112, 3000 => 140);
+my $sizes_html = join '', map {
+    my $ml = $_->{bottle_size_ml};
+    my $ht = $HEIGHT{$ml} // 82;
+    sprintf '<a href="wine.cgi?id=%d&amp;size=%d" aria-label="%s"><figure%s><svg width="%d" height="%d"><use href="#%s"/></svg>%s</figure></a>',
+        $id, $ml, h($SIZE_SHORT{$ml} // "$ml ml"),
+        ($ml == $sku->{bottle_size_ml} ? ' data-on' : ''),
+        int($ht / 3), $ht, $sym, h($SIZE_SHORT{$ml} // "$ml ml");
+} @$skus;
+
+my @facts = (
+    ['Wine name',      $wine->{name}],
+    ['Vintage',        $wine->{vintage} // 'Non-vintage'],
+    ['Producer',       $wine->{producer}],
+    ['Region',         $wine->{region} . ($wine->{subregion} ? " ($wine->{subregion})" : '')],
+    ['Bottle size',    $SIZE_SHORT{ $sku->{bottle_size_ml} } // "$sku->{bottle_size_ml} ml"],
+    ['Type',           ucfirst $type],
+    ['Style',          ucfirst $wine->{style}],
+    ['Status',         $STATUS_LABEL{ $sku->{status} }],
+    ['Date added',     fmt_date($wine->{date_added})],
+    ['Price',          money($list)],
+    ['Discount price', $has_disc ? money($disc) : '—'],
+    ['Wholesaler',     $sku->{wholesaler} // '—'],
+);
+
+# ---- 3. Draw the page ----------------------------------------------------------------------
+page_start(join(' ', grep { defined } $wine->{name}, $wine->{vintage}) . ' – Vine & Cellar', 'detail.css');
+
+print <<"HTML";
+<div class="wrap">
+<div class="top">
+  <a class="brand" href="index.cgi">Vine &amp; Cellar</a>
+  <a class="back" href="index.cgi">← All wines</a>
+</div>
+
+<section class="hero">
+  <div class="stage type-@{[ h($type) ]}">
+    <span class="tag">@{[ h(join ' · ', grep { defined } @{$wine}{qw(region subregion)}) ]}</span>
+    <svg class="big" viewBox="0 0 40 120" aria-hidden="true">
+      <use href="#$sym"/>
+      <text x="20" y="$y1" text-anchor="middle" font-size="$f1" font-weight="700" font-family="Georgia,serif" fill="rgba(0,0,0,.65)">@{[ h($wine->{label_short}) ]}</text>
+      <text x="20" y="$y2" text-anchor="middle" font-size="$f2" font-weight="700" font-family="Georgia,serif" fill="rgba(0,0,0,.7)">@{[ h($wine->{vintage}) ]}</text>
+    </svg>
+    <nav class="sizes" aria-label="Available bottle sizes">$sizes_html</nav>
+  </div>
+
+  <div class="info">
+    <div class="chips">
+      <span class="chip c1 type-@{[ h($type) ]}">@{[ h(ucfirst $type) ]}</span>
+      <span class="chip c2">@{[ h(ucfirst $wine->{style}) ]}</span>
+      <span class="chip">@{[ h($STATUS_LABEL{ $sku->{status} }) ]}</span>
+    </div>
+    <h1>@{[ h($wine->{name}) ]}</h1>
+    <p class="sub">@{[ h($name_line) ]}</p>
+    <div class="price">
+HTML
+
+if ($has_disc) {
+    print '      <span class="now">', money($disc), '</span><s>', money($list),
+          qq{</s><span class="save">Save $save%</span>\n};
+} else {
+    print '      <span class="now">', money($list), "</span>\n";
+}
+
+print <<"HTML";
+    </div>
+    <div class="stockrow">
+      <div class="box"><div class="k">In stock</div><div class="v">$stock bottle@{[ $stock == 1 ? '' : 's' ]}</div><div class="n">$stock_note</div></div>
+      <div class="box"><div class="k">Find it in the shop</div><div class="v">@{[ h($sku->{shop_location} // 'Not on the shelf yet') ]}</div><div class="n">@{[ h($sku->{location_note} // '') ]}</div></div>
+    </div>
+  </div>
+</section>
+
+<h2>Wine details</h2>
+<dl class="facts">
+HTML
+
+print '  <div class="box"><dt>', h($_->[0]), '</dt><dd>', h($_->[1]), "</dd></div>\n" for @facts;
+print "</dl>\n\n", $window_html;
+
+print "\n<h2>Tasting notes</h2>\n<div class=\"notes\">\n  <div>\n";
+print '    <p><b>Nose</b>',  h($wine->{nose}),   "</p>\n" if $wine->{nose};
+print '    <p><b>Palate</b>', h($wine->{palate}), "</p>\n" if $wine->{palate};
+print "  </div>\n  <div>\n";
+print '    <p><b>Finish</b>',     h($wine->{finish}),     "</p>\n" if $wine->{finish};
+print '    <p><b>Serve with</b>', h($wine->{serve_with}), "</p>\n" if $wine->{serve_with};
+print "  </div>\n</div>\n";
+
+if (@$scores) {
+    print "\n<h2>Critic scores</h2>\n<div class=\"scores\">\n";
+    for my $s (@$scores) {
+        print '  <div class="score"><div class="pts">', 0 + $s->{score}, '<small>/', $s->{score_max}, '</small></div>',
+              '<div class="who">', h($s->{critic}), '</div>',
+              '<div class="dt">Tasted ', h(fmt_month($s->{tasted_on})), "</div></div>\n";
+    }
+    print "</div>\n";
+}
+
+print qq{\n<footer>Prices include VAT.</footer>\n</div>\n};
+page_end();

@@ -49,7 +49,7 @@ CREATE TABLE collection (
    vendorid     INT,
    sizeid       INT,
    bottles      INT,
-   vintage      char(8),
+   vintage      INT,
    price        REAL,
    cprice       REAL,
    updated      char(20),
@@ -81,11 +81,11 @@ CREATE TABLE collection (
 -- Put a default value into each table
 INSERT INTO producers VALUES (0, '');
 INSERT INTO winenames VALUES (0, '');
-INSERT INTO types  VALUES (0, '');
+INSERT INTO types     VALUES (0, '');
 INSERT INTO locations VALUES (0, '');
-INSERT INTO status VALUES (0, '');
-INSERT INTO region VALUES (0, '');
-INSERT INTO vendor VALUES (0, '');
+INSERT INTO status    VALUES (0, '');
+INSERT INTO region    VALUES (0, '');
+INSERT INTO vendor    VALUES (0, '');
 
 -- Status
 INSERT INTO status VALUES (1, 'At home');
@@ -98,12 +98,12 @@ INSERT INTO sizes VALUES (2, 'Half');
 INSERT INTO sizes VALUES (3, 'Magnum');
 
 
-GRANT SELECT ON producers TO PUBLIC;
-GRANT SELECT ON winenames TO PUBLIC;
-GRANT SELECT ON types TO PUBLIC;
-GRANT SELECT ON locations TO PUBLIC;
-GRANT SELECT ON status TO PUBLIC;
-GRANT SELECT ON sizes TO PUBLIC;
-GRANT SELECT ON region TO PUBLIC;
-GRANT SELECT ON vendor TO PUBLIC;
+GRANT SELECT ON producers  TO PUBLIC;
+GRANT SELECT ON winenames  TO PUBLIC;
+GRANT SELECT ON types      TO PUBLIC;
+GRANT SELECT ON locations  TO PUBLIC;
+GRANT SELECT ON status     TO PUBLIC;
+GRANT SELECT ON sizes      TO PUBLIC;
+GRANT SELECT ON region     TO PUBLIC;
+GRANT SELECT ON vendor     TO PUBLIC;
 GRANT SELECT ON collection TO PUBLIC;

@@ -74,7 +74,7 @@ sub ProcessRow
     my $bottles      = 0;
     my $price        = 0;
     my $cprice       = 0;
-    my $vintage      = '';
+    my $vintage      = 0;
     my $updated      = '';
     my $bracket      = '';
     my $drink        = '';
@@ -129,6 +129,13 @@ sub ProcessRow
         if($$aHeaders[$col] eq 'VINTAGE')
         {
             $vintage = $$aColumns[$col];
+            $vintage =~ s/\s//g;
+            $vintage = 0 if(($vintage =~ /^NV$/i) ||
+                            ($vintage eq '?')     ||
+                            ($vintage eq ''));
+            $vintage = $1 * -1 if(($vintage =~ /\[(\d+)\]/) ||
+                                  ($vintage =~ /\((\d+)\)/));
+            
             next;
         }
         if($$aHeaders[$col] eq 'DRINK')

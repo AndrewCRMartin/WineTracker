@@ -1,0 +1,234 @@
+#!/usr/bin/perl
+use strict;
+use FindBin qw( $RealBin );
+use lib $RealBin;
+use CGI;
+use DBI;
+use HTML;
+use config;
+use POSIX qw(floor ceil);
+
+my $cgi = new CGI;
+print $cgi->header();
+$::dbh = DBI->connect($config::dbsource);
+# $::url = $::cgi->self_url;
+
+#my %f;
+#for my $k (keys %OPTIONS) {
+#    my $v = $q->param($k);
+#    next unless defined $v;
+#    $f{$k} = $v if grep { $_->[0] eq $v } @{ $OPTIONS{$k} };
+#}
+#my $open = $q->param('open');
+#$open = undef unless defined $open && exists $OPTIONS{$open};
+
+
+my $nRows=0;
+my $nCols=0;
+my @data=();
+
+PrintHeader();
+print("<h1>Search</h1>\n");
+
+
+my @fullVintageRange = $::dbh->selectrow_array('SELECT MIN(ABS(vintage)), MAX(ABS(vintage)) FROM collection WHERE ABS(vintage) > 0');
+my @fullPriceRange   = $::dbh->selectrow_array("SELECT MIN(price), MAX(price) FROM collection");
+@fullPriceRange   = defined $fullPriceRange[0] ? (floor($fullPriceRange[0]), ceil($fullPriceRange[1])) : (undef, undef);
+
+my @vintageBounds = InitBounds($cgi, 'vintage', \@fullVintageRange);
+my @priceBounds   = InitBounds($cgi, 'price',   \@fullPriceRange);
+
+@vintageBounds    = FixBounds(\@vintageBounds, \@fullVintageRange);
+@priceBounds      = FixBounds(\@priceBounds, \@fullPriceRange);
+
+print <<__EOF;
+<pre>
+ **** DEBUG ****
+ Vintage: $vintageBounds[0] - $vintageBounds[1]
+ Price:   $priceBounds[0] - $priceBounds[1]
+</pre>
+__EOF
+
+PrintSlider("Vintage:", "", \@fullVintageRange, \@vintageBounds);
+PrintSlider("Price:", "", \@fullPriceRange, \@priceBounds);
+
+    
+# ---- 2b. Range sliders (vintage years, drinking-window years, price in whole pounds) ----
+# The slider ends come from the data itself, so they always match what is on the shelves.
+my %BOUNDS;
+@{ $BOUNDS{vintage} } = $::dbh->selectrow_array('SELECT MIN(ABS(vintage)), MAX(ABS(vintage)) FROM collection WHERE ABS(vintage) > 0');
+# @{ $BOUNDS{drink}   } = $::dbh->selectrow_array('SELECT MIN(drink_from), MAX(drink_to) FROM wines');
+{
+    my ($lo, $hi) = $::dbh->selectrow_array("SELECT MIN(price), MAX(price) FROM collection");
+    @{ $BOUNDS{price} } = defined $lo ? (floor($lo), ceil($hi)) : (undef, undef);
+}
+
+my %range;     # key => [from, to]; only set when the slider is narrower than its full width
+for my $k (keys %BOUNDS) {
+    my ($b_lo, $b_hi) = @{ $BOUNDS{$k} };
+    next unless defined $b_lo && defined $b_hi;
+    my ($lo, $hi) = map {
+        my $v = $cgi->param("${k}_$_");
+        defined $v && $v =~ /^\d{1,6}$/ ? $v + 0 : undef;       # whole numbers only
+    } qw(from to);
+    $lo = $b_lo unless defined $lo;   $hi = $b_hi unless defined $hi;
+    $lo = $b_lo if $lo < $b_lo;       $hi = $b_hi if $hi > $b_hi;
+    $lo = $b_hi if $lo > $b_hi;       $hi = $b_lo if $hi < $b_lo;
+    ($lo, $hi) = ($hi, $lo) if $lo > $hi;
+    $range{$k} = [$lo, $hi] if $lo > $b_lo || $hi < $b_hi;   ############# Do we need this if statement?
+}
+my %rparams = map { ("$_\_from" => $range{$_}[0], "$_\_to" => $range{$_}[1]) } keys %range;
+
+# The range sliders: a plain GET form, so it works without JavaScript (the script at the
+# bottom only adds the two-handle look). The tile filters ride along as hidden fields.
+my @SLIDERS = (   # key, heading, prefix, step
+    [vintage => 'Vintage year: ',    '',  1],
+#    [drink   => 'Drinking window: ', '',  1],
+    [price   => 'Price: ',           '&pound;', 1],
+    );
+
+if (my @active = grep { defined $BOUNDS{ $_->[0] }[0] } @SLIDERS) {
+    print qq{<form class="fine" method="get" action="search.cgi">\n<h2>Fine-tune your search</h2>\n},
+          qq{<p class="hint">Drag the handles to set a range. Drinking window finds wines that are ready to drink at some point in the years you choose.</p>\n};
+#    print '<input type="hidden" name="', h($_), '" value="', h($f{$_}), qq{">\n} for sort keys %f;
+#    print '<input type="hidden" name="open" value="', h($open), qq{">\n} if defined $open;
+    print qq{<div class="sliders">\n};
+    for my $s (@active) {
+        my ($k, $title, $pre, $step) = @$s;
+        my ($lo, $hi)   = @{ $BOUNDS{$k} };
+        my ($vlo, $vhi) = $range{$k} ? @{ $range{$k} } : ($lo, $hi);
+        print <<"HTML";
+<div class="dual" data-prefix="$pre">
+  <div class="dual-head"><label for="${k}_from">$title</label><output>$pre$vlo – $pre$vhi</output></div>
+  <div class="dual-body"><div class="dual-fill"></div>
+    <input type="range" id="${k}_from" name="${k}_from" min="$lo" max="$hi" step="$step" value="$vlo" aria-label="$title, from">
+    <input type="range" id="${k}_to" name="${k}_to" min="$lo" max="$hi" step="$step" value="$vhi" aria-label="$title, to">
+  </div>
+<!--  <div class="dual-ends"><span>$pre$lo</span><span>$pre$hi</span></div> -->
+</div>
+HTML
+    }
+    print qq{</div>\n<div class="fine-actions"><button class="apply" type="submit">Show matching wines</button>},
+          qq{<a class="reset" href="search.cgi">Clear all filters</a></div>\n</form>\n};
+}
+
+
+# The results
+my $n = $nRows;
+print qq{<div class="bar"><h2>$n }, ($n == 1 ? 'wine' : 'wines'),
+      qq{</h2><a class="reset" href="search.cgi">Clear all filters</a></div>\n<div class="list">\n};
+
+print qq{<div class="empty">No wines match these filters. Clear a filter to see more.</div>\n} unless $n;
+
+#for my $r (@data$rows) {
+#    my $price  = $r->{discount_price_pence} // $r->{price_pence};
+#    my $place  = join ', ', grep { defined } @{$r}{qw(subregion region country)};
+#    my $status = $r->{stock} == 0 && $r->{status} ne 'arriving' ? 'Sold out'
+#               : $STATUS_LABEL{ $r->{status} };
+#    my $name   = join ' ', grep { defined } @{$r}{qw(name vintage)};
+#    print '<a class="wine" href="wine.cgi?id=', $r->{id}, '&amp;size=', $r->{bottle_size_ml}, '">',
+#          '<b>', h($name), '</b>',
+#          '<span class="price">', money($price), '</span>',
+#          '<span class="meta">', h($place), ' · ', h($SIZE_LABEL{ $r->{bottle_size_ml} } // "$r->{bottle_size_ml} ml"),
+#          '<span class="badge">', h($status), "</span></span></a>\n";
+#}
+
+print "</div>\n</div>\n";
+
+
+
+# Turns each pair of sliders into one two-handle slider and keeps the label up to date.
+print <<'JS';
+<script>
+document.documentElement.classList.add('js');
+document.querySelectorAll('.dual').forEach(function (d) {
+  var a = d.querySelectorAll('input')[0], b = d.querySelectorAll('input')[1];
+  var out = d.querySelector('output'), fill = d.querySelector('.dual-fill'), pre = d.dataset.prefix || '';
+  var min = +a.min, max = +a.max;
+  function update(src) {
+    if (+a.value > +b.value) { if (src === a) a.value = b.value; else b.value = a.value; }
+    var f1 = (a.value - min) / (max - min), f2 = (b.value - min) / (max - min);
+    fill.style.left = 'calc(14px + (100% - 28px) * ' + f1 + ')';
+    fill.style.width = 'calc((100% - 28px) * ' + (f2 - f1) + ')';
+    out.textContent = pre + a.value + ' \u2013 ' + pre + b.value;
+    a.style.zIndex = f1 > 0.5 ? 3 : 1;   // so the left handle is still reachable when both sit at the right end
+    b.style.zIndex = 2;
+  }
+  a.addEventListener('input', function () { update(a); });
+  b.addEventListener('input', function () { update(b); });
+  update();
+});
+</script>
+JS
+
+my $sql = HTML::ReadSQL("price.sql");
+my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql, (0.0, 1000.0));
+
+
+my @headings = HTML::CreateHeadings($fields);
+HTML::PrintTableHeader(@headings);
+HTML::PrintWineLinkRows($nRows, $nCols, @data);
+HTML::PrintTableFooter();
+HTML::PrintFooter();
+
+sub PrintHeader
+{
+    print <<__EOF;
+    [% INCLUDE "header.tt" css='winetracker.css' %]
+__EOF
+}
+
+sub FixBounds
+{
+    my($aBounds, $aRange) = @_;
+    $$aBounds[0] = $$aRange[0] if($$aBounds[0] < $$aRange[0]);
+    $$aBounds[1] = $$aRange[1] if($$aBounds[1] > $$aRange[1]);
+
+    if($$aBounds[1] < $$aBounds[0])
+    {
+        my $t = $$aBounds[0];
+        $$aBounds[0] = $$aBounds[1];
+        $$aBounds[1] = $t;
+    }
+    return(@{$aBounds});
+}
+
+sub InitBounds
+{
+    my ($cgi, $param, $aRange) = @_;
+    my @bounds;
+    $bounds[0] = defined($cgi->param("${param}_lo")) ? $cgi->param("${param}_lo") : $$aRange[0];
+    $bounds[1] = defined($cgi->param("${param}_hi")) ? $cgi->param("${param}_hi") : $$aRange[1];
+    return(@bounds);
+}
+    
+    
+sub PrintSlider
+{
+    if (my @active = grep { defined $BOUNDS{ $_->[0] }[0] } @SLIDERS) {
+        print qq{<form class="fine" method="get" action="search.cgi">\n<h2>Fine-tune your search</h2>\n},
+            qq{<p class="hint">Drag the handles to set a range. Drinking window finds wines that are ready to drink at some point in the years you choose.</p>\n};
+#    print '<input type="hidden" name="', h($_), '" value="', h($f{$_}), qq{">\n} for sort keys %f;
+#    print '<input type="hidden" name="open" value="', h($open), qq{">\n} if defined $open;
+        print qq{<div class="sliders">\n};
+        for my $s (@active) {
+            my ($k, $title, $pre, $step) = @$s;
+            my ($lo, $hi)   = @{ $BOUNDS{$k} };
+            my ($vlo, $vhi) = $range{$k} ? @{ $range{$k} } : ($lo, $hi);
+            print <<"HTML";
+<div class="dual" data-prefix="$pre">
+  <div class="dual-head"><label for="${k}_from">$title</label><output>$pre$vlo – $pre$vhi</output></div>
+  <div class="dual-body"><div class="dual-fill"></div>
+    <input type="range" id="${k}_from" name="${k}_from" min="$lo" max="$hi" step="$step" value="$vlo" aria-label="$title, from">
+    <input type="range" id="${k}_to" name="${k}_to" min="$lo" max="$hi" step="$step" value="$vhi" aria-label="$title, to">
+  </div>
+<!--  <div class="dual-ends"><span>$pre$lo</span><span>$pre$hi</span></div> -->
+</div>
+HTML
+        }
+
+        print qq{</div>\n<div class="fine-actions"><button class="apply" type="submit">Show matching wines</button>},
+            qq{<a class="reset" href="search.cgi">Clear all filters</a></div>\n</form>\n};
+    }
+    
+}
