@@ -49,76 +49,86 @@ print <<__EOF;
 </pre>
 __EOF
 
-PrintSlider("Vintage:", "", \@fullVintageRange, \@vintageBounds);
-PrintSlider("Price:", "", \@fullPriceRange, \@priceBounds);
+print ("<form class='fine' method='get' action='search.cgi'>\n<h2>Fine-tune your search</h2>\n");
+print ("<p class='hint'>Drag the handles to set a range. Drinking window finds wines that are ready to drink at some point in the years you choose.</p>\n");
+print ("<div class='sliders'>\n");
+    
+PrintSlider("vintage", "Vintage:", "", \@fullVintageRange, \@vintageBounds, 1);
+PrintSlider("price",   "Price:",   "", \@fullPriceRange,   \@priceBounds,   1);
+print ("</div> <!-- sliders -->\n");
+
+print qq{<div class="fine-actions"><button class="apply" type="submit">Show matching wines</button>},
+      qq{<a class="reset" href="search.cgi">Clear all filters</a></div>\n</form>\n};
 
     
 # ---- 2b. Range sliders (vintage years, drinking-window years, price in whole pounds) ----
 # The slider ends come from the data itself, so they always match what is on the shelves.
-my %BOUNDS;
-@{ $BOUNDS{vintage} } = $::dbh->selectrow_array('SELECT MIN(ABS(vintage)), MAX(ABS(vintage)) FROM collection WHERE ABS(vintage) > 0');
-# @{ $BOUNDS{drink}   } = $::dbh->selectrow_array('SELECT MIN(drink_from), MAX(drink_to) FROM wines');
-{
-    my ($lo, $hi) = $::dbh->selectrow_array("SELECT MIN(price), MAX(price) FROM collection");
-    @{ $BOUNDS{price} } = defined $lo ? (floor($lo), ceil($hi)) : (undef, undef);
-}
-
-my %range;     # key => [from, to]; only set when the slider is narrower than its full width
-for my $k (keys %BOUNDS) {
-    my ($b_lo, $b_hi) = @{ $BOUNDS{$k} };
-    next unless defined $b_lo && defined $b_hi;
-    my ($lo, $hi) = map {
-        my $v = $cgi->param("${k}_$_");
-        defined $v && $v =~ /^\d{1,6}$/ ? $v + 0 : undef;       # whole numbers only
-    } qw(from to);
-    $lo = $b_lo unless defined $lo;   $hi = $b_hi unless defined $hi;
-    $lo = $b_lo if $lo < $b_lo;       $hi = $b_hi if $hi > $b_hi;
-    $lo = $b_hi if $lo > $b_hi;       $hi = $b_lo if $hi < $b_lo;
-    ($lo, $hi) = ($hi, $lo) if $lo > $hi;
-    $range{$k} = [$lo, $hi] if $lo > $b_lo || $hi < $b_hi;   ############# Do we need this if statement?
-}
-my %rparams = map { ("$_\_from" => $range{$_}[0], "$_\_to" => $range{$_}[1]) } keys %range;
-
-# The range sliders: a plain GET form, so it works without JavaScript (the script at the
-# bottom only adds the two-handle look). The tile filters ride along as hidden fields.
-my @SLIDERS = (   # key, heading, prefix, step
-    [vintage => 'Vintage year: ',    '',  1],
-#    [drink   => 'Drinking window: ', '',  1],
-    [price   => 'Price: ',           '&pound;', 1],
-    );
-
-if (my @active = grep { defined $BOUNDS{ $_->[0] }[0] } @SLIDERS) {
-    print qq{<form class="fine" method="get" action="search.cgi">\n<h2>Fine-tune your search</h2>\n},
-          qq{<p class="hint">Drag the handles to set a range. Drinking window finds wines that are ready to drink at some point in the years you choose.</p>\n};
-#    print '<input type="hidden" name="', h($_), '" value="', h($f{$_}), qq{">\n} for sort keys %f;
-#    print '<input type="hidden" name="open" value="', h($open), qq{">\n} if defined $open;
-    print qq{<div class="sliders">\n};
-    for my $s (@active) {
-        my ($k, $title, $pre, $step) = @$s;
-        my ($lo, $hi)   = @{ $BOUNDS{$k} };
-        my ($vlo, $vhi) = $range{$k} ? @{ $range{$k} } : ($lo, $hi);
-        print <<"HTML";
-<div class="dual" data-prefix="$pre">
-  <div class="dual-head"><label for="${k}_from">$title</label><output>$pre$vlo – $pre$vhi</output></div>
-  <div class="dual-body"><div class="dual-fill"></div>
-    <input type="range" id="${k}_from" name="${k}_from" min="$lo" max="$hi" step="$step" value="$vlo" aria-label="$title, from">
-    <input type="range" id="${k}_to" name="${k}_to" min="$lo" max="$hi" step="$step" value="$vhi" aria-label="$title, to">
-  </div>
-<!--  <div class="dual-ends"><span>$pre$lo</span><span>$pre$hi</span></div> -->
-</div>
-HTML
-    }
-    print qq{</div>\n<div class="fine-actions"><button class="apply" type="submit">Show matching wines</button>},
-          qq{<a class="reset" href="search.cgi">Clear all filters</a></div>\n</form>\n};
-}
+## my %BOUNDS;
+## @{ $BOUNDS{vintage} } = $::dbh->selectrow_array('SELECT MIN(ABS(vintage)), MAX(ABS(vintage)) FROM collection WHERE ABS(vintage) > 0');
+## # @{ $BOUNDS{drink}   } = $::dbh->selectrow_array('SELECT MIN(drink_from), MAX(drink_to) FROM wines');
+## {
+##     my ($lo, $hi) = $::dbh->selectrow_array("SELECT MIN(price), MAX(price) FROM collection");
+##     @{ $BOUNDS{price} } = defined $lo ? (floor($lo), ceil($hi)) : (undef, undef);
+## }
+## 
+## my %range;     # key => [from, to]; only set when the slider is narrower than its full width
+## for my $k (keys %BOUNDS) {
+##     my ($b_lo, $b_hi) = @{ $BOUNDS{$k} };
+##     next unless defined $b_lo && defined $b_hi;
+##     my ($lo, $hi) = map {
+##         my $v = $cgi->param("${k}_$_");
+##         defined $v && $v =~ /^\d{1,6}$/ ? $v + 0 : undef;       # whole numbers only
+##     } qw(from to);
+##     $lo = $b_lo unless defined $lo;   $hi = $b_hi unless defined $hi;
+##     $lo = $b_lo if $lo < $b_lo;       $hi = $b_hi if $hi > $b_hi;
+##     $lo = $b_hi if $lo > $b_hi;       $hi = $b_lo if $hi < $b_lo;
+##     ($lo, $hi) = ($hi, $lo) if $lo > $hi;
+##     $range{$k} = [$lo, $hi] if $lo > $b_lo || $hi < $b_hi;   ############# Do we need this if statement?
+## }
+## my %rparams = map { ("$_\_from" => $range{$_}[0], "$_\_to" => $range{$_}[1]) } keys %range;
+## 
+## # The range sliders: a plain GET form, so it works without JavaScript (the script at the
+## # bottom only adds the two-handle look). The tile filters ride along as hidden fields.
+## my @SLIDERS = (   # key, heading, prefix, step
+##     [vintage => 'Vintage year: ',    '',  1],
+## #    [drink   => 'Drinking window: ', '',  1],
+##     [price   => 'Price: ',           '&pound;', 1],
+##     );
+## 
+## if (my @active = grep { defined $BOUNDS{ $_->[0] }[0] } @SLIDERS)
+## {
+##     print qq{<form class="fine" method="get" action="search.cgi">\n<h2>Fine-tune your search</h2>\n},
+##           qq{<p class="hint">Drag the handles to set a range. Drinking window finds wines that are ready to drink at some point in the years you choose.</p>\n};
+## #    print '<input type="hidden" name="', h($_), '" value="', h($f{$_}), qq{">\n} for sort keys %f;
+## #    print '<input type="hidden" name="open" value="', h($open), qq{">\n} if defined $open;
+##     print qq{<div class="sliders">\n};
+##     for my $s (@active)
+##     {
+##         my ($k, $title, $pre, $step) = @$s;
+##         my ($lo, $hi)   = @{ $BOUNDS{$k} };
+##         my ($vlo, $vhi) = $range{$k} ? @{ $range{$k} } : ($lo, $hi);
+##         print <<"HTML";
+##   <div class="dual" data-prefix="$pre">
+##      <div class="dual-head"><label for="${k}_from">$title</label><output>$pre$vlo – $pre$vhi</output></div>
+##      <div class="dual-body"><div class="dual-fill"></div>
+##        <input type="range" id="${k}_from" name="${k}_from" min="$lo" max="$hi" step="$step" value="$vlo" aria-label="$title, from">
+##        <input type="range" id="${k}_to" name="${k}_to" min="$lo" max="$hi" step="$step" value="$vhi" aria-label="$title, to">
+##      </div>
+## <!--  <div class="dual-ends"><span>$pre$lo</span><span>$pre$hi</span></div> -->
+##    </div>
+## HTML
+##     }
+##    print qq{</div>\n<div class="fine-actions"><button class="apply" type="submit">Show matching wines</button>},
+##          qq{<a class="reset" href="search.cgi">Clear all filters</a></div>\n</form>\n};
+## }
 
 
 # The results
-my $n = $nRows;
-print qq{<div class="bar"><h2>$n }, ($n == 1 ? 'wine' : 'wines'),
-      qq{</h2><a class="reset" href="search.cgi">Clear all filters</a></div>\n<div class="list">\n};
-
-print qq{<div class="empty">No wines match these filters. Clear a filter to see more.</div>\n} unless $n;
+## my $n = $nRows;
+## print qq{<div class="bar"><h2>$n }, ($n == 1 ? 'wine' : 'wines'),
+##      qq{</h2><a class="reset" href="search.cgi">Clear all filters</a></div>\n<div class="list">\n};
+##
+##print qq{<div class="empty">No wines match these filters. Clear a filter to see more.</div>\n} unless $n;
 
 #for my $r (@data$rows) {
 #    my $price  = $r->{discount_price_pence} // $r->{price_pence};
@@ -133,7 +143,7 @@ print qq{<div class="empty">No wines match these filters. Clear a filter to see 
 #          '<span class="badge">', h($status), "</span></span></a>\n";
 #}
 
-print "</div>\n</div>\n";
+print "</div>\n";
 
 
 
@@ -195,40 +205,29 @@ sub FixBounds
 
 sub InitBounds
 {
-    my ($cgi, $param, $aRange) = @_;
+    my ($cgi, $key, $aRange) = @_;
     my @bounds;
-    $bounds[0] = defined($cgi->param("${param}_lo")) ? $cgi->param("${param}_lo") : $$aRange[0];
-    $bounds[1] = defined($cgi->param("${param}_hi")) ? $cgi->param("${param}_hi") : $$aRange[1];
+    $bounds[0] = defined($cgi->param("${key}_lo")) ? $cgi->param("${key}_lo") : $$aRange[0];
+    $bounds[1] = defined($cgi->param("${key}_hi")) ? $cgi->param("${key}_hi") : $$aRange[1];
     return(@bounds);
 }
     
     
 sub PrintSlider
 {
-    if (my @active = grep { defined $BOUNDS{ $_->[0] }[0] } @SLIDERS) {
-        print qq{<form class="fine" method="get" action="search.cgi">\n<h2>Fine-tune your search</h2>\n},
-            qq{<p class="hint">Drag the handles to set a range. Drinking window finds wines that are ready to drink at some point in the years you choose.</p>\n};
+    my ($key, $label, $prefix, $aFullRange, $aBounds, $step) = @_;
 #    print '<input type="hidden" name="', h($_), '" value="', h($f{$_}), qq{">\n} for sort keys %f;
 #    print '<input type="hidden" name="open" value="', h($open), qq{">\n} if defined $open;
-        print qq{<div class="sliders">\n};
-        for my $s (@active) {
-            my ($k, $title, $pre, $step) = @$s;
-            my ($lo, $hi)   = @{ $BOUNDS{$k} };
-            my ($vlo, $vhi) = $range{$k} ? @{ $range{$k} } : ($lo, $hi);
-            print <<"HTML";
-<div class="dual" data-prefix="$pre">
-  <div class="dual-head"><label for="${k}_from">$title</label><output>$pre$vlo – $pre$vhi</output></div>
-  <div class="dual-body"><div class="dual-fill"></div>
-    <input type="range" id="${k}_from" name="${k}_from" min="$lo" max="$hi" step="$step" value="$vlo" aria-label="$title, from">
-    <input type="range" id="${k}_to" name="${k}_to" min="$lo" max="$hi" step="$step" value="$vhi" aria-label="$title, to">
-  </div>
-<!--  <div class="dual-ends"><span>$pre$lo</span><span>$pre$hi</span></div> -->
-</div>
-HTML
-        }
 
-        print qq{</div>\n<div class="fine-actions"><button class="apply" type="submit">Show matching wines</button>},
-            qq{<a class="reset" href="search.cgi">Clear all filters</a></div>\n</form>\n};
-    }
-    
+    print <<__EOF;
+<div class="dual" data-prefix="$prefix">
+  <div class="dual-head"><label for="${key}_from">$label</label><output>$prefix$$aBounds[0] – $prefix$$aBounds[1]</output></div>
+  <div class="dual-body"><div class="dual-fill"></div>
+    <input type="range" id="${key}_lo" name="${key}_lo" min="$$aFullRange[0]" max="$$aFullRange[1]" step="$step" value="$$aBounds[0]" aria-label="$label, from">
+    <input type="range" id="${key}_hi" name="${key}_hi" min="$$aFullRange[0]" max="$$aFullRange[1]" step="$step" value="$$aBounds[1]" aria-label="$label, to">
+  </div>
+  <!--  <div class="dual-ends"><span>$prefix$$aFullRange[0]</span><span>$prefix$$aFullRange[1]</span></div> -->
+</div>
+__EOF
+
 }
