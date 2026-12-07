@@ -1,4 +1,4 @@
-package StateButton;
+package ThreeStateButton;
 # A general-purpose "state button": ONE big button that cycles through a neutral state
 # (no filter) and then each of your states, one click at a time:
 #

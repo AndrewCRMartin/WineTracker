@@ -6,8 +6,8 @@ use CGI;
 use DBI;
 use HTML;
 use config;
-use DrinkState;
-use StatusState;
+use DrinkButton;
+use StatusButton;
 use POSIX qw(floor ceil);
 
 my $cgi = new CGI;
@@ -27,15 +27,21 @@ my @fullPriceRange   = $::dbh->selectrow_array("SELECT MIN(price), MAX(price) FR
 
 my @vintageBounds = InitBounds($cgi, 'vintage', \@fullVintageRange);
 my @priceBounds   = InitBounds($cgi, 'price',   \@fullPriceRange);
-
 @vintageBounds    = FixBounds(\@vintageBounds, \@fullVintageRange);
 @priceBounds      = FixBounds(\@priceBounds, \@fullPriceRange);
+
+
+my $readiness = $cgi->param('readiness');
+my $status    = $cgi->param('status');
+
 
 print <<__EOF;
 <pre>
  **** DEBUG ****
- Vintage: $vintageBounds[0] - $vintageBounds[1]
- Price:   $priceBounds[0] - $priceBounds[1]
+ Vintage:   $vintageBounds[0] - $vintageBounds[1]
+ Price:     $priceBounds[0] - $priceBounds[1]
+ Readiness: $readiness
+ Status:    $status
 </pre>
 __EOF
 
@@ -58,8 +64,8 @@ print <<__EOF;
     </div> <!-- sliders -->
 __EOF
 
-DrinkState::drink_state_control(position=>'first');
-StatusState::status_state_control(position=>'last');
+DrinkButton::DrinkControl(position=>'first', selected=>$readiness);
+StatusButton::StatusControl(position=>'last', selected=>$status);
 
 print <<__EOF;
     <div class="fine-actions">

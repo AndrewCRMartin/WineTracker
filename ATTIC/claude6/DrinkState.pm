@@ -6,9 +6,7 @@ package DrinkState;
 #     Ready       inside the window, with time to spare
 #     Drink up    inside the window, but it closes this year or next
 #
-#   drink_state_control(selected => $state, position => 'first')
-#                                             prints the button (and its JavaScript);
-#                                             position is optional, see StateButton.pm
+#   drink_state_control(selected => $state)   prints the button (and its JavaScript)
 #   drink_state_condition($state, $year)      ->  ($sql_condition, @bind_values)
 #   drink_state_valid($string)                ->  true if it is one of the three states
 #
@@ -22,7 +20,7 @@ use StateButton qw(state_button state_button_valid);
 our @EXPORT_OK = qw(drink_state_control drink_state_condition drink_state_valid);
 
 # A wine is "drink up" when its window closes within this many years after the current year.
-our $DRINK_UP_YEARS = 0;
+our $DRINK_UP_YEARS = 1;
 
 # value (used in the URL), label, small caption
 my @STATES = (
@@ -49,12 +47,11 @@ sub drink_state_condition {
 sub drink_state_control {
     my %o = @_;
     state_button(
-        name     => 'readiness',
+        name     => $o{name} // 'readiness',
         label    => 'Drinking readiness',
-        neutral  => ['Any readiness', 'Click to select'],
+        neutral  => ['Any readiness', 'Any wine'],
         states   => \@STATES,
         selected => $o{selected},
-        position => $o{position},          # 'first' / 'middle' / 'last' when side by side
     );
 }
 

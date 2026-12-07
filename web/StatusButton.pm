@@ -1,4 +1,4 @@
-package StatusState;
+package StatusButton;
 # The "status" filter. The button itself is the general-purpose StateButton;
 # this module supplies what is specific to readiness: the three states and their SQL.
 #
@@ -6,7 +6,7 @@ package StatusState;
 #     In Bond
 #     In Tax-paid Storage
 #
-#   status_state_control(selected => $state, position => 'first')
+#   StatusControl(selected => $state, position => 'first')
 #                                             prints the button (and its JavaScript);
 #                                             position is optional, see StateButton.pm
 #   status_state_condition($state, $year)      ->  ($sql_condition, @bind_values)
@@ -17,9 +17,9 @@ use strict;
 use warnings;
 use utf8;
 use Exporter 'import';
-use StateButton qw(state_button state_button_valid);
+use ThreeStateButton qw(state_button state_button_valid);
 
-our @EXPORT_OK = qw(status_state_control status_state_condition status_state_valid);
+our @EXPORT_OK = qw(StatusControl status_state_condition status_state_valid);
 
 # A wine is "drink up" when its window closes within this many years after the current year.
 our $DRINK_UP_YEARS = 0;
@@ -46,7 +46,11 @@ sub status_state_condition {
     die "unknown drink state '$state'";
 }
 
-sub status_state_control {
+sub GetStatus
+{
+}
+
+sub StatusControl {
     my %o = @_;
     state_button(
         name     => 'status',
