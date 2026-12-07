@@ -1,0 +1,45 @@
+/* Styles for the general-purpose state button (StateButton.pm).
+   Uses the colour tokens from shop.css (--ink, --line, --muted, --gold, --red, --tawny, --rose, --card). */
+:root{--sb-green:#3f6b3d}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--sb-green:#5f8a5c}}
+:root[data-theme="dark"]{--sb-green:#5f8a5c}
+
+.sb-row{display:flex;flex-wrap:wrap;gap:20px 28px;margin-top:24px}
+.sb{flex:1 1 280px;max-width:340px;margin-top:24px}
+.sb-row .sb{margin-top:0}
+.sb-label[hidden],.sb-select[hidden]{display:none}
+
+/* Fallback shown only if JavaScript is off: an ordinary drop-down */
+.sb-label{display:block;font-weight:600;margin-bottom:8px}
+.sb-select{min-height:52px;padding:0 16px;border:2px solid var(--line);border-radius:14px;
+  background:var(--card);color:var(--ink);font:600 1rem Karla,sans-serif}
+
+/* The button */
+.sb-btn{display:flex;align-items:center;gap:16px;width:100%;min-height:76px;
+  padding:12px 20px;border:2px solid var(--line);border-radius:18px;background:transparent;
+  color:var(--ink);font:inherit;text-align:left;cursor:pointer;
+  transition:background .15s,color .15s,border-color .15s,transform .1s}
+.sb-btn:hover{border-color:var(--ink)}
+.sb-btn:active{transform:scale(.98)}
+.sb-btn:focus-visible{outline:3px solid var(--rose);outline-offset:3px}
+.sb-text{display:flex;flex-direction:column;flex:1;min-width:0}
+.sb-t{font:700 1.3rem/1.2 Fraunces,Georgia,serif}
+.sb-s{font-size:.9rem;color:var(--muted)}
+.sb-hint{display:block;margin-top:8px;font-size:.85rem;color:var(--muted)}
+
+/* dots showing how far along the cycle this state is */
+.sb-pips{display:flex;gap:6px}
+.sb-pips i{width:12px;height:12px;border-radius:50%;background:var(--line)}
+
+/* the neutral state stays plain; every other state gets its own colour */
+.sb-btn[data-colour="gold"]{--c:var(--gold)}
+.sb-btn[data-colour="green"]{--c:var(--sb-green)}
+.sb-btn[data-colour="red"]{--c:var(--red)}
+.sb-btn[data-colour="rose"]{--c:var(--rose)}
+.sb-btn[data-colour="tawny"]{--c:var(--tawny)}
+.sb-btn[data-state="active"]{background:var(--c);border-color:var(--c);color:#fff}
+.sb-btn[data-state="active"] .sb-s{color:rgba(255,255,255,.9)}
+.sb-btn[data-state="active"] .sb-pips i{background:rgba(255,255,255,.35)}
+.sb-btn[data-state="active"] .sb-pips i.on{background:#fff}
+
+@media (prefers-reduced-motion:reduce){.sb-btn{transition:none}}

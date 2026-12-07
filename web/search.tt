@@ -7,6 +7,7 @@ use DBI;
 use HTML;
 use config;
 use DrinkState;
+use StatusState;
 use POSIX qw(floor ceil);
 
 my $cgi = new CGI;
@@ -41,23 +42,24 @@ __EOF
 print <<__EOF;
 <form class='fine' method='get' action='search.cgi'>
     <h2>Fine-tune your search</h2>
+    <!-- 
     <p class='hint'>
        Drag the handles to set a range.
        Drinking window finds wines that are ready to drink at some point in the years you choose.
     </p>
+    -->
     <div class='sliders'>
 __EOF
     
 PrintSlider("vintage", "Vintage:", "", \@fullVintageRange, \@vintageBounds, 1);
-PrintSlider("price",   "Price:",   "", \@fullPriceRange,   \@priceBounds,   1);
+PrintSlider("price",   "Price:",   '&pound;', \@fullPriceRange,   \@priceBounds,   1);
 
 print <<__EOF;
     </div> <!-- sliders -->
 __EOF
 
-my %ds = ();
-$ds{'name'} = 'readiness';
-DrinkState::drink_state_control(%ds);
+DrinkState::drink_state_control(position=>'first');
+StatusState::status_state_control(position=>'last');
 
 print <<__EOF;
     <div class="fine-actions">
