@@ -26,9 +26,9 @@ our $DRINK_UP_YEARS = 0;
 
 # value (used in the URL), label, small caption
 my @STATES = (
-    ['at-home',   'At Home', 'Tax paid',             'gold' ],
-    ['in-bond',   'In Bond', 'Professional Storage', 'green'],
-    ['tp-stored', 'Tax paid','Professional Storage', 'red'  ],
+    ['in-bond',    'In Bond', 'Professional Storage', 'green'],
+    ['tp-stored',  'Tax paid','Professional Storage', 'red'  ],
+    ['any-status', 'Any status', '',                  'gold' ],
 );
 
 sub status_state_valid { return state_button_valid(\@STATES, shift) }
@@ -55,7 +55,7 @@ sub StatusControl {
     state_button(
         name     => 'status',
         label    => 'Status',
-        neutral  => ['Any status', 'Click to select'],
+        neutral  => ['At Home', 'Tax Paid and Delivered'],
         states   => \@STATES,
         selected => $o{selected},
         position => $o{position},          # 'first' / 'middle' / 'last' when side by side

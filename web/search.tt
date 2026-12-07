@@ -11,7 +11,7 @@ use StatusButton;
 use PullDown;
 use POSIX qw(floor ceil);
 
-$::DEBUG = 1;
+# $::DEBUG = 1;
 
 my $cgi = new CGI;
 print $cgi->header();
@@ -81,17 +81,10 @@ PullDown::pull_down(
     label    => 'Wine type',                  # small caption on the button, and the label if JavaScript is off
     neutral  => 'Any type',                   # the "no filter" choice
     options  => \@options,
-#       [                             # [ value, label, optional caption ]
-#           ['red',   'Red'],
-#           ['white', 'White'],
-#           ['port',  'Port', '3 wines'],
-#       ],
 #       selected => $value,                       # current value, or undef/'' for neutral
-                                              colour   => 'rose',                       # colour once a choice is made (default red)
+    colour   => 'rose',                       # colour once a choice is made (default red)
     #       position => 'first'                      # 'first' / 'middle' / 'last' for a row of buttons
-    colour => 'tawny'
    );
-
 
 print <<__EOF;
     <div class="fine-actions">
@@ -203,10 +196,14 @@ __EOF
 sub AddStatusToSQL
 {
     my($aWhere, $status) = @_;
+    my $val = 1;
 
-    push @$aWhere, "   AND  c.statusid = 1\n" if($status eq 'at-home');
-    push @$aWhere, "   AND  c.statusid = 2\n" if($status eq 'in-bond');
-    push @$aWhere, "   AND  c.statusid = 3\n" if($status eq 'tp-stored');
+
+    $val = 0 if($status eq 'any-status');
+    $val = 2 if($status eq 'in-bond');   
+    $val = 3 if($status eq 'tp-stored'); 
+
+    push @$aWhere, "   AND  c.statusid = $val\n" if($val);
 }
 
 sub AddReadyToSQL
