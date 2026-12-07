@@ -14,6 +14,13 @@
           <svg class="bot" aria-hidden="true"><use href="#bx"/></svg>
         </button>
         
+        <button class="tile t-search" data-k="search" aria-expanded="false" onclick="window.location.href='./search.cgi'">
+          <span class="t">Search</span>
+          <span class="v">Full search</span>
+          <svg class="bot" aria-hidden="true"><use href="#sp"/></svg>
+        </button>
+
+<!--
         <button class="tile t-price" data-k="price" aria-expanded="false" onclick="window.location.href='./search.cgi'">
           <span class="t">Price</span>
           <span class="v">Any price</span>
@@ -47,7 +54,7 @@
           <span class="v">Any vintage</span>
           <svg class="bot" aria-hidden="true"><use href="#vt"/></svg>
         </button>
-        
+-->
       </div>
     </div>
     

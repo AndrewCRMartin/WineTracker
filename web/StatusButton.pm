@@ -46,12 +46,12 @@ sub status_state_condition {
     die "unknown drink state '$state'";
 }
 
-sub GetStatus
-{
-}
-
 sub StatusControl {
     my %o = @_;
+
+    $o{'selected'} = 'at-home' if(!defined($o{'selected'}) ||
+                                  ($o{'selected'} eq ''));
+    
     state_button(
         name     => 'status',
         label    => 'Status',

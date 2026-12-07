@@ -101,6 +101,9 @@ header p{
 .t-price{
     background:var(--rose)
 }
+.t-search{
+    background:var(--rose)
+}
 .t-status{
     background:var(--gold)
 }

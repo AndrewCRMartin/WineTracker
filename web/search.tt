@@ -10,6 +10,8 @@ use DrinkButton;
 use StatusButton;
 use POSIX qw(floor ceil);
 
+$::DEBUG = 1;
+
 my $cgi = new CGI;
 print $cgi->header();
 $::dbh = DBI->connect($config::dbsource);
@@ -34,8 +36,9 @@ my @priceBounds   = InitBounds($cgi, 'price',   \@fullPriceRange);
 my $readiness = $cgi->param('readiness');
 my $status    = $cgi->param('status');
 
-
-print <<__EOF;
+if(defined($::DEBUG))
+{
+   print <<__EOF;
 <pre>
  **** DEBUG ****
  Vintage:   $vintageBounds[0] - $vintageBounds[1]
@@ -44,6 +47,7 @@ print <<__EOF;
  Status:    $status
 </pre>
 __EOF
+}
 
 print <<__EOF;
 <form class='fine' method='get' action='search.cgi'>
@@ -101,7 +105,16 @@ document.querySelectorAll('.dual').forEach(function (d) {
 </script>
 JS
 
-my $sql = HTML::ReadSQL("search.sql");
+#my $sql = HTML::ReadSQL("search.sql");
+my ($aSelect, $aFrom, $aWhere, $aOrderBy) = HTML::ReadSQLParts("search.sql");
+
+AddStatusToSQL($aWhere, $status);
+AddReadyToSQL($aWhere, $readiness);
+
+my $sql = HTML::BuildSQL($aSelect, $aFrom, $aWhere, $aOrderBy);
+
+print "<pre>\n$sql\n</pre>\n" if(defined($::DEBUG));
+
 my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql, (@priceBounds, @vintageBounds));
 ## Vintage: $vintageBounds[0] - $vintageBounds[1]
 ## Price:   $priceBounds[0] - $priceBounds[1]
@@ -163,4 +176,35 @@ sub PrintSlider
 </div>
 __EOF
 
+}
+
+sub AddStatusToSQL
+{
+    my($aWhere, $status) = @_;
+
+    push @$aWhere, "   AND  c.statusid = 1\n" if($status eq 'at-home');
+    push @$aWhere, "   AND  c.statusid = 2\n" if($status eq 'in-bond');
+    push @$aWhere, "   AND  c.statusid = 3\n" if($status eq 'tp-stored');
+}
+
+sub AddReadyToSQL
+{
+    my($aWhere, $readiness) = @_;
+
+    my @lt = localtime;
+    my $now  = int($lt[5] + 1900 + $lt[7] / 365);
+
+    if($readiness eq 'not-ready')
+    {
+        push @$aWhere, "   AND c.drink_from > $now\n";
+    }
+    if($readiness eq 'ready')
+    {
+        push @$aWhere, "   AND c.drink_from < $now\n";
+        push @$aWhere, "   AND c.drink_to   > $now\n";
+    }
+    if($readiness eq 'drink-up')
+    {
+        push @$aWhere, "   AND c.drink_to < $now\n";
+    }
 }

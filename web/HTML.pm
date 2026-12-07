@@ -38,6 +38,50 @@ sub ReadSQL
     return($sql);
 }
 
+sub ReadSQLParts
+{
+    my($file)   = @_;
+    my @select  = ();
+    my @from    = ();
+    my @where   = ();
+    my @orderby = ();
+    my $aPart;
+    
+    if(open(my $fp, '<', $file))
+    {
+        while(<$fp>)
+        {
+            $aPart = \@select  if(/SELECT/);
+            $aPart = \@from    if(/FROM/);
+            $aPart = \@where   if(/WHERE/);
+            $aPart = \@orderby if(/ORDER BY/);
+
+            push(@$aPart, $_);
+        }
+        close ($fp);
+    }
+    else
+    {
+        die "Can't find SQL file: $file";
+    }
+    return(\@select, \@from, \@where, \@orderby);
+}
+
+sub BuildSQL
+{
+    my($aSelect, $aFrom, $aWhere, $aOrderBy) = @_;
+    my $sql = '';
+
+    foreach my $part ($aSelect, $aFrom, $aWhere, $aOrderBy)
+    {
+        foreach my $line (@$part)
+        {
+            $sql .= $line;
+        }
+    }
+    return($sql);
+}
+
 sub RunSQL
 {
     my($sql, @params) = @_;

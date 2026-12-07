@@ -55,6 +55,8 @@ CREATE TABLE collection (
    updated      char(20),
    bracket      char(20),
    drink        char(20),
+   drink_from   INT,
+   drink_to     INT,
    notes        char(80),
    scores       char(80),
    CONSTRAINT fk_collection_winenames FOREIGN KEY (winenameid)
@@ -88,6 +90,7 @@ INSERT INTO region    VALUES (0, '');
 INSERT INTO vendor    VALUES (0, '');
 
 -- Status
+-- Note, these ID values are used directly in search.tt
 INSERT INTO status VALUES (1, 'At home');
 INSERT INTO status VALUES (2, 'In bond');
 INSERT INTO status VALUES (3, 'Tax paid');

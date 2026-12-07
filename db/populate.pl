@@ -78,6 +78,8 @@ sub ProcessRow
     my $updated      = '';
     my $bracket      = '';
     my $drink        = '';
+    my $drink_from   = 0;
+    my $drink_to     = 9999;
     my $notes        = '';
     my $scores       = '';
 
@@ -141,6 +143,22 @@ sub ProcessRow
         if($$aHeaders[$col] eq 'DRINK')
         {
             $drink = $$aColumns[$col];
+            $drink =~ s/\s//g;
+            $drink_from = 0;
+            $drink_to   = 9999;
+            if($drink =~ /^(\d\d\d\d)-(\d\d\d\d)$/)
+            {
+                $drink_from = $1;
+                $drink_to   = $2;
+            }
+            if($drink =~ /^(\d\d\d\d)-$/)
+            {
+                $drink_from = $1;
+            }
+            if($drink =~ /^-?(\d\d\d\d)$/)
+            {
+                $drink_to   = $1;
+            }
             next;
         }
         if($$aHeaders[$col] eq 'NUMBER')
@@ -181,7 +199,8 @@ sub ProcessRow
                        $sizeID, $typeID, $locationID, $statusID,
                        $regionID, $vendorID, $collectionID,
                        $bottles, $vintage, $price, $cprice,
-                       $updated, $bracket, $drink, $notes, $scores);
+                       $updated, $bracket, $drink, $drink_from,
+                       $drink_to, $notes, $scores);
 }
 
 
@@ -267,7 +286,8 @@ sub InsertToCollection
        $sizeID, $typeID, $locationID, $statusID,
        $regionID, $vendorID, $collectionID,
        $bottles, $vintage, $price, $cprice,
-       $updated, $bracket, $drink, $notes, $scores) = @_;
+       $updated, $bracket, $drink, $drink_from,
+       $drink_to, $notes, $scores) = @_;
 
     my $sql = "SELECT MAX(collectionid) FROM collection";
     my ($collectionID) = $dbh->selectrow_array($sql);
@@ -276,10 +296,10 @@ sub InsertToCollection
     $sql = <<__EOF;
     INSERT INTO collection (collectionid, winenameid, typeid, sizeid, locid, statusid,
                             prodid, regionid, vendorid, bottles, vintage, price, cprice,
-                            updated, bracket, drink, notes, scores)
+                            updated, bracket, drink, drink_from, drink_to, notes, scores)
         VALUES($collectionID, $winenameID, $typeID, $sizeID, $locationID, $statusID, 
                $producerID, $regionID, $vendorID, $bottles, '$vintage', $price, $cprice,
-               '$updated', '$bracket', '$drink', '$notes', '$scores')
+               '$updated', '$bracket', '$drink', $drink_from, $drink_to, '$notes', '$scores')
 __EOF
 
     $dbh->do($sql);
