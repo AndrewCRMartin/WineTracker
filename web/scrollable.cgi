@@ -58,12 +58,10 @@ sub PrintHeader
 <div class="navbar">
   <ul>  
     <li class="navfont navhead"><a href='./index.html'>Wine Tracker</a></li>
+    <li class="navfont "><a href='./search.cgi'>Search</a></li>
     <li class="navfont "><a href='./listregions.cgi'>Region</a></li>
-    <li class="navfont "><a href='./price.cgi'>Price</a></li>
     <li class="navfont "><a href='./scrollable.cgi'>In-bond</a></li>
-    <li class="navfont "><a href='./scrollable.cgi'>Size</a></li>
-    <li class="navfont "><a href='./scrollable.cgi'>Drink</a></li>
-    <li class="navfont "><a href='./scrollable.cgi'>Vintage</a></li>
+    <li class="navfont "><a href='./scrollable.cgi'>Statistics</a></li>
     <li class="navfont active"><a href='./scrollable.cgi'>Everything</a></li>
   </ul>
 </div>

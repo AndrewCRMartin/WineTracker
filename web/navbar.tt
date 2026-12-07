@@ -2,12 +2,10 @@
 <div class="navbar">
   <ul>  
     <li class="navfont navhead"><a href='./index.html'>Wine Tracker</a></li>
+    <li class="navfont [% searchactive %]"><a href='./search.cgi'>Search</a></li>
     <li class="navfont [% regionsactive %]"><a href='./listregions.cgi'>Region</a></li>
-    <li class="navfont [% priceactive %]"><a href='./price.cgi'>Price</a></li>
     <li class="navfont [% inbondactive %]"><a href='./scrollable.cgi'>In-bond</a></li>
-    <li class="navfont [% sizeactive %]"><a href='./scrollable.cgi'>Size</a></li>
-    <li class="navfont [% drinkactive %]"><a href='./scrollable.cgi'>Drink</a></li>
-    <li class="navfont [% vintageactive %]"><a href='./scrollable.cgi'>Vintage</a></li>
+    <li class="navfont [% statsactive %]"><a href='./scrollable.cgi'>Statistics</a></li>
     <li class="navfont [% allactive %]"><a href='./scrollable.cgi'>Everything</a></li>
   </ul>
 </div>

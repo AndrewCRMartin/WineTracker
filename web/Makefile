@@ -28,7 +28,7 @@ scrollable.cgi : scrollable.tt $(INCLUDES)
 	tpage --define allactive='active' $< >$@
 
 search.cgi : search.tt $(INCLUDES)
-	tpage $< >$@
+	tpage --define searchactive='active' $< >$@
 
 wine.cgi : wine.tt $(INCLUDES)
 	tpage $< >$@

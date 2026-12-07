@@ -7,32 +7,38 @@
       
       <div class="tiles" role="group" aria-label="Browse wines by">
       
-        <button class="tile t-region"
-                onclick="window.location.href='./listregions.cgi'">
-          <span class="t">Region</span>
-          <span class="v">Any region</span>
-          <svg class="bot" aria-hidden="true"><use href="#bx"/></svg>
-        </button>
-        
         <button class="tile t-search" data-k="search" aria-expanded="false" onclick="window.location.href='./search.cgi'">
           <span class="t">Search</span>
           <span class="v">Full search</span>
           <svg class="bot" aria-hidden="true"><use href="#sp"/></svg>
         </button>
 
+        <button class="tile t-region"
+                onclick="window.location.href='./listregions.cgi'">
+          <span class="t">Region</span>
+          <span class="v">Browse by region</span>
+          <svg class="bot" aria-hidden="true"><use href="#bx"/></svg>
+        </button>
+        
+        <button class="tile t-size"
+                onclick="window.location.href='./scrollable.cgi'">
+          <span class="t">In bond</span>
+          <span class="v">Tax to pay</span>
+          <svg class="bot" aria-hidden="true"><use href="#vt"/></svg>
+        </button>
+        
+        <button class="tile t-status" 
+                onclick="window.location.href='./scrollable.cgi'">
+          <span class="t">Statistics</span>
+          <span class="v">Quantities and values</span>
+          <span class="trio" aria-hidden="true">
+            <svg class="s1"><use href="#bx"/></svg>
+            <svg class="s2"><use href="#bx"/></svg>
+            <svg class="s3"><use href="#bx"/></svg>
+          </span>
+        </button>
+        
 <!--
-        <button class="tile t-price" data-k="price" aria-expanded="false" onclick="window.location.href='./search.cgi'">
-          <span class="t">Price</span>
-          <span class="v">Any price</span>
-          <svg class="bot" aria-hidden="true"><use href="#sp"/></svg>
-        </button>
-        
-        <button class="tile t-status" data-k="status" aria-expanded="false">
-          <span class="t">Status</span>
-          <span class="v">Any status</span>
-          <svg class="bot" aria-hidden="true"><use href="#hk"/></svg>
-        </button>
-        
         <button class="tile t-size" data-k="size" aria-expanded="false">
           <span class="t">Bottle size</span>
           <span class="v">Any size</span>
