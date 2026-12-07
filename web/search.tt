@@ -37,6 +37,7 @@ my @priceBounds   = InitBounds($cgi, 'price',   \@fullPriceRange);
 my $readiness = $cgi->param('readiness');
 my $status    = $cgi->param('status');
 my $type      = $cgi->param('type');
+my $regionid  = $cgi->param('region');
 
 if(defined($::DEBUG))
 {
@@ -73,18 +74,26 @@ __EOF
 DrinkButton::DrinkControl(position=>'first', selected=>$readiness);
 StatusButton::StatusControl(position=>'last', selected=>$status);
 
-#my @options = PopulateColourPullDown();
-#my @options = PullDown::pull_down_options_from_db($::dbh, "SELECT DISTINCT typeid, name FROM types WHERE typeid <> 0 ORDER BY typeid");
-my @options = PullDown::pull_down_options_from_db($::dbh, "SELECT DISTINCT typeid, name FROM types WHERE typeid <> 0 ORDER BY typeid");
-
+my @typeOptions = PullDown::pull_down_options_from_db($::dbh, "SELECT DISTINCT typeid, name FROM types WHERE typeid <> 0 ORDER BY typeid");
 PullDown::pull_down(
     name     => 'type',                       # form field name (letters, digits, - and _)
     label    => 'Wine type',                  # small caption on the button, and the label if JavaScript is off
     neutral  => 'Any type',                   # the "no filter" choice
-    options  => \@options,
-    selected => $type,                       # current value, or undef/'' for neutral
+    options  => \@typeOptions,
+    selected => $type,                        # current value, or undef/'' for neutral
     colour   => 'rose',                       # colour once a choice is made (default red)
-    #       position => 'first'                      # 'first' / 'middle' / 'last' for a row of buttons
+    position => 'first'                      # 'first' / 'middle' / 'last' for a row of buttons
+   );
+
+my @regionOptions = PullDown::pull_down_options_from_db($::dbh, "SELECT DISTINCT regionid, name FROM region WHERE regionid <> 0 ORDER BY name");
+PullDown::pull_down(
+    name     => 'region',                       # form field name (letters, digits, - and _)
+    label    => 'Region',                  # small caption on the button, and the label if JavaScript is off
+    neutral  => 'Any region',                   # the "no filter" choice
+    options  => \@regionOptions,
+    selected => $regionid,                      # current value, or undef/'' for neutral
+    colour   => 'tawny',                       # colour once a choice is made (default red)
+    position => 'last'                      # 'first' / 'middle' / 'last' for a row of buttons
    );
 
 print <<__EOF;
@@ -129,6 +138,7 @@ my ($aSelect, $aFrom, $aWhere, $aOrderBy) = HTML::ReadSQLParts("search.sql");
 AddStatusToSQL($aWhere, $status);
 AddReadyToSQL($aWhere, $readiness);
 AddTypeToSQL($aWhere, $type);
+AddRegionToSQL($aWhere, $regionid);
 
 my $sql = HTML::BuildSQL($aSelect, $aFrom, $aWhere, $aOrderBy);
 
@@ -139,12 +149,18 @@ my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql, (@priceBounds, @vintage
 ## Price:   $priceBounds[0] - $priceBounds[1]
 
 
-
-my @headings = HTML::CreateHeadings($fields);
-HTML::PrintTableHeader(@headings);
-HTML::PrintWineLinkRows($nRows, $nCols, @data);
-HTML::PrintTableFooter();
-HTML::PrintFooter();
+if(!$nRows)
+{
+    print "<div class='empty'>No wines match these filters. Clear a filter to see more.</div>\n"
+}
+else
+{
+    my @headings = HTML::CreateHeadings($fields);
+    HTML::PrintTableHeader(@headings);
+    HTML::PrintWineLinkRows($nRows, $nCols, @data);
+    HTML::PrintTableFooter();
+    HTML::PrintFooter();
+}
 
 sub PrintHeader
 {
@@ -215,6 +231,13 @@ sub AddTypeToSQL
     my($aWhere, $typeid) = @_;
 
     push @$aWhere, "   AND  c.typeid = $typeid\n" if($typeid);
+}
+
+sub AddRegionToSQL
+{
+    my($aWhere, $regionid) = @_;
+
+    push @$aWhere, "   AND  r.regionid = $regionid\n" if($regionid);
 }
 
 sub AddReadyToSQL
