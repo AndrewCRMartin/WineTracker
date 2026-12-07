@@ -1,0 +1,35 @@
+/* Styles for the three-state drinking readiness control (DrinkState.pm).
+   Uses the colour tokens from shop.css (--ink, --line, --muted, --gold, --red, --rose). */
+:root{--ds-ready:#3f6b3d}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ds-ready:#5f8a5c}}
+:root[data-theme="dark"]{--ds-ready:#5f8a5c}
+
+.ds{margin:24px 0 0;padding:0;border:0;min-width:0}
+.ds legend{padding:0;margin-bottom:8px;font-weight:600}
+.ds-row{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+.ds-opt{position:relative;flex:1 1 150px;max-width:240px;cursor:pointer}
+.ds-not-ready{--c:var(--gold)}
+.ds-ready{--c:var(--ds-ready)}
+.ds-drink-up{--c:var(--red)}
+
+/* the real radio button sits invisibly over the whole face, so the whole card is the button */
+.ds-opt input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.ds-face{display:flex;flex-direction:column;gap:2px;height:100%;min-height:64px;padding:12px 18px;
+  border:2px solid var(--line);border-radius:16px;color:var(--ink);background:transparent;
+  transition:background .15s,color .15s,border-color .15s}
+.ds-t{font:700 1.1rem Fraunces,Georgia,serif}
+.ds-t::before{content:"";display:inline-block;width:.6em;height:.6em;margin-right:.5em;border-radius:50%;background:var(--c)}
+.ds-s{font-size:.88rem;color:var(--muted)}
+.ds-opt:hover .ds-face{border-color:var(--ink)}
+
+.ds-opt input:checked + .ds-face{background:var(--c);border-color:var(--c);color:#fff}
+.ds-opt input:checked + .ds-face .ds-t::before{background:#fff}
+.ds-opt input:checked + .ds-face .ds-s{color:rgba(255,255,255,.9)}
+.ds-opt input:focus-visible + .ds-face{outline:3px solid var(--rose);outline-offset:2px}
+
+.ds-clear{margin-top:6px;padding:10px 2px;border:0;background:none;color:var(--muted);
+  font:600 1rem Karla,sans-serif;text-decoration:underline;cursor:pointer}
+.ds-clear[hidden]{display:none}
+
+@media (max-width:520px){.ds-opt{flex-basis:100%;max-width:none}}
+@media (prefers-reduced-motion:reduce){.ds-face{transition:none}}

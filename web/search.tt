@@ -6,6 +6,7 @@ use CGI;
 use DBI;
 use HTML;
 use config;
+use DrinkState;
 use POSIX qw(floor ceil);
 
 my $cgi = new CGI;
@@ -52,7 +53,13 @@ PrintSlider("price",   "Price:",   "", \@fullPriceRange,   \@priceBounds,   1);
 
 print <<__EOF;
     </div> <!-- sliders -->
+__EOF
 
+my %ds = ();
+$ds{'name'} = 'readiness';
+DrinkState::drink_state_control(%ds);
+
+print <<__EOF;
     <div class="fine-actions">
         <button class="apply" type="submit">Show matching wines</button>
         <a class="reset" href="search.cgi">Clear all filters</a>

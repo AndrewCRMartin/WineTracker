@@ -1,0 +1,44 @@
+/* Styles for the single three-state drinking readiness button (DrinkState.pm).
+   Uses the colour tokens from shop.css (--ink, --line, --muted, --gold, --red, --card, --rose). */
+:root{--ds-ready:#3f6b3d}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ds-ready:#5f8a5c}}
+:root[data-theme="dark"]{--ds-ready:#5f8a5c}
+
+.ds{margin:24px 0 0}
+.ds[hidden],.ds-label[hidden],.ds-select[hidden]{display:none}
+
+/* Fallback shown only if JavaScript is off: an ordinary drop-down */
+.ds-label{display:block;font-weight:600;margin-bottom:8px}
+.ds-select{min-height:52px;padding:0 16px;border:2px solid var(--line);border-radius:14px;
+  background:var(--card);color:var(--ink);font:600 1rem Karla,sans-serif}
+
+/* The button */
+.ds-btn{display:flex;align-items:center;gap:16px;width:100%;max-width:340px;min-height:76px;
+  padding:12px 20px;border:2px solid var(--line);border-radius:18px;background:transparent;
+  color:var(--ink);font:inherit;text-align:left;cursor:pointer;
+  transition:background .15s,color .15s,border-color .15s,transform .1s}
+.ds-btn:hover{border-color:var(--ink)}
+.ds-btn:active{transform:scale(.98)}
+.ds-btn:focus-visible{outline:3px solid var(--rose);outline-offset:3px}
+.ds-text{display:flex;flex-direction:column;flex:1;min-width:0}
+.ds-t{font:700 1.3rem/1.2 Fraunces,Georgia,serif}
+.ds-s{font-size:.9rem;color:var(--muted)}
+.ds-hint{display:block;margin-top:8px;font-size:.85rem;color:var(--muted)}
+
+/* three dots: how far along the ripeness scale this state is */
+.ds-pips{display:flex;gap:6px}
+.ds-pips i{width:12px;height:12px;border-radius:50%;background:var(--line)}
+
+/* a coloured face for each of the three states; "any" stays plain */
+.ds-btn[data-state="not-ready"]{--c:var(--gold)}
+.ds-btn[data-state="ready"]{--c:var(--ds-ready)}
+.ds-btn[data-state="drink-up"]{--c:var(--red)}
+.ds-btn[data-state="not-ready"],.ds-btn[data-state="ready"],.ds-btn[data-state="drink-up"]{
+  background:var(--c);border-color:var(--c);color:#fff}
+.ds-btn[data-state="not-ready"] .ds-s,.ds-btn[data-state="ready"] .ds-s,.ds-btn[data-state="drink-up"] .ds-s{color:rgba(255,255,255,.9)}
+.ds-btn[data-state="not-ready"] .ds-pips i,.ds-btn[data-state="ready"] .ds-pips i,.ds-btn[data-state="drink-up"] .ds-pips i{background:rgba(255,255,255,.35)}
+.ds-btn[data-state="not-ready"] .ds-pips i:nth-child(-n+1),
+.ds-btn[data-state="ready"] .ds-pips i:nth-child(-n+2),
+.ds-btn[data-state="drink-up"] .ds-pips i:nth-child(-n+3){background:#fff}
+
+@media (prefers-reduced-motion:reduce){.ds-btn{transition:none}}
