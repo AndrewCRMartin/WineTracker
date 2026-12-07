@@ -8,6 +8,7 @@ use HTML;
 use config;
 use DrinkButton;
 use StatusButton;
+use PullDown;
 use POSIX qw(floor ceil);
 
 $::DEBUG = 1;
@@ -70,6 +71,27 @@ __EOF
 
 DrinkButton::DrinkControl(position=>'first', selected=>$readiness);
 StatusButton::StatusControl(position=>'last', selected=>$status);
+
+#my @options = PopulateColourPullDown();
+#my @options = PullDown::pull_down_options_from_db($::dbh, "SELECT DISTINCT typeid, name FROM types WHERE typeid <> 0 ORDER BY typeid");
+my @options = PullDown::pull_down_options_from_db($::dbh, "SELECT DISTINCT typeid, name FROM types WHERE typeid <> 0 ORDER BY typeid");
+
+PullDown::pull_down(
+    name     => 'type',                       # form field name (letters, digits, - and _)
+    label    => 'Wine type',                  # small caption on the button, and the label if JavaScript is off
+    neutral  => 'Any type',                   # the "no filter" choice
+    options  => \@options,
+#       [                             # [ value, label, optional caption ]
+#           ['red',   'Red'],
+#           ['white', 'White'],
+#           ['port',  'Port', '3 wines'],
+#       ],
+#       selected => $value,                       # current value, or undef/'' for neutral
+                                              colour   => 'rose',                       # colour once a choice is made (default red)
+    #       position => 'first'                      # 'first' / 'middle' / 'last' for a row of buttons
+    colour => 'tawny'
+   );
+
 
 print <<__EOF;
     <div class="fine-actions">
@@ -208,3 +230,21 @@ sub AddReadyToSQL
         push @$aWhere, "   AND c.drink_to < $now\n";
     }
 }
+
+sub PopulateColourPullDown
+{
+    my @colours = ();
+    my @dbColours = $::dbh->selectrow_array("SELECT name FROM types WHERE name <> ''");
+
+    foreach my $dbColour (@dbColours)
+    {
+        my $label = "\L$dbColour";
+        $label =~ s/\s//g;
+        
+        my @colour = ($label, $dbColour);
+        push @colours, \@colour;
+    }
+
+    return(@colours);
+}
+
