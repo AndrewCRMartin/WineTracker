@@ -53,8 +53,8 @@ __EOF
 
 print <<__EOF;
 <form class='fine' method='get' action='search.cgi'>
-    <h2>Fine-tune your search</h2>
     <!-- 
+    <h2>Fine-tune your search</h2>
     <p class='hint'>
        Drag the handles to set a range.
        Drinking window finds wines that are ready to drink at some point in the years you choose.
@@ -92,10 +92,12 @@ print <<__EOF;
         <button class="apply" type="submit">Show matching wines</button>
         <a class="reset" href="search.cgi">Clear all filters</a>
     </div>
-</form>
+  </form>
+</div>
+
+<div style="padding: 1ex 0; margin: 0"></div>
 __EOF
 
-print "</div>\n";
 
 # Turns each pair of sliders into one two-handle slider and keeps the label up to date.
 print <<'JS';
