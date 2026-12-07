@@ -36,6 +36,7 @@ my @priceBounds   = InitBounds($cgi, 'price',   \@fullPriceRange);
 
 my $readiness = $cgi->param('readiness');
 my $status    = $cgi->param('status');
+my $type      = $cgi->param('type');
 
 if(defined($::DEBUG))
 {
@@ -81,7 +82,7 @@ PullDown::pull_down(
     label    => 'Wine type',                  # small caption on the button, and the label if JavaScript is off
     neutral  => 'Any type',                   # the "no filter" choice
     options  => \@options,
-#       selected => $value,                       # current value, or undef/'' for neutral
+    selected => $type,                       # current value, or undef/'' for neutral
     colour   => 'rose',                       # colour once a choice is made (default red)
     #       position => 'first'                      # 'first' / 'middle' / 'last' for a row of buttons
    );
@@ -125,6 +126,7 @@ my ($aSelect, $aFrom, $aWhere, $aOrderBy) = HTML::ReadSQLParts("search.sql");
 
 AddStatusToSQL($aWhere, $status);
 AddReadyToSQL($aWhere, $readiness);
+AddTypeToSQL($aWhere, $type);
 
 my $sql = HTML::BuildSQL($aSelect, $aFrom, $aWhere, $aOrderBy);
 
@@ -204,6 +206,13 @@ sub AddStatusToSQL
     $val = 3 if($status eq 'tp-stored'); 
 
     push @$aWhere, "   AND  c.statusid = $val\n" if($val);
+}
+
+sub AddTypeToSQL
+{
+    my($aWhere, $typeid) = @_;
+
+    push @$aWhere, "   AND  c.typeid = $typeid\n" if($typeid);
 }
 
 sub AddReadyToSQL

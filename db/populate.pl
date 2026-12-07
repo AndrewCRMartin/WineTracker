@@ -263,6 +263,7 @@ sub ProcessProducer
 sub ProcessType
 {
     my($dbh, $datum) = @_;
+    $datum =~ s/([\w']+)/\u\L$1/;
     my $pkeyVal = CheckName($dbh, 'types', 'typeid', 'name', $datum);
     return($pkeyVal);
 }
