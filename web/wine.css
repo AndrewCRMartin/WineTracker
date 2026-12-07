@@ -83,3 +83,11 @@ footer{margin-top:48px;color:var(--muted);font-size:.9rem}
 .chip.c1.type-white,.chip.c1.type-sweet{background:var(--gold);border-color:var(--gold)}
 .chip.c1.type-rose,.chip.c1.type-sparkling{background:var(--rose);border-color:var(--rose)}
 .chip.c1.type-port{background:var(--tawny);border-color:var(--tawny)}
+
+h1 {
+    font:700 clamp(1.5rem,5vw,2.2rem)/1.1 Fraunces,Georgia,serif;
+    position:relative;z-index:1;
+    padding: 10px 10px 8px 0px;
+}
+
+
