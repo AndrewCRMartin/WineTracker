@@ -1,0 +1,33 @@
+/* Styles for the Login button (Auth.pm, login_button). Uses the colour tokens from shop.css. */
+.login{margin:0 0 14px}
+
+/* the full-width button */
+.login-btn,.login-in{display:flex;align-items:center;gap:16px;width:100%;min-height:76px;padding:12px 22px;
+  border-radius:18px;background:var(--ink);color:var(--bg)}
+.login-btn{cursor:pointer;list-style:none;transition:transform .1s}
+.login-btn::-webkit-details-marker{display:none}
+.login-btn:active{transform:scale(.99)}
+.login-btn:focus-visible{outline:3px solid var(--rose);outline-offset:3px}
+.login-text,.login-who{display:flex;flex-direction:column;flex:1;min-width:0}
+.login-t{font:700 clamp(1.4rem,4.5vw,1.9rem)/1.15 Fraunces,Georgia,serif}
+.login-s{font-size:.95rem;opacity:.8}
+.login-chev{flex:none;width:11px;height:11px;margin-top:-5px;border-right:3px solid currentColor;
+  border-bottom:3px solid currentColor;transform:rotate(45deg);transition:transform .15s}
+.login[open] .login-chev{margin-top:5px;transform:rotate(225deg)}
+
+/* the form that opens under it */
+.login-form{display:grid;gap:6px;max-width:420px;margin-top:10px;padding:18px;border:1px solid var(--line);
+  background:var(--card);border-radius:18px}
+.login-form label{font-weight:600;margin-top:6px}
+.login-form input[type=text],.login-form input[type=password]{width:100%;min-height:52px;padding:0 16px;
+  border:2px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);font:1.05rem Karla,sans-serif}
+.login-form input:focus-visible{outline:3px solid var(--rose);outline-offset:2px;border-color:var(--ink)}
+.login-form .apply{margin-top:14px;justify-self:start}
+.login-msg{margin:0 0 6px;padding:10px 14px;border-radius:12px;background:var(--red);color:#fff;font-weight:600}
+
+/* when logged in */
+.login-out{flex:none;min-height:48px;padding:0 22px;border:2px solid currentColor;border-radius:999px;
+  background:transparent;color:inherit;font:600 1rem Karla,sans-serif;cursor:pointer}
+.login-out:focus-visible{outline:3px solid var(--rose);outline-offset:3px}
+
+@media (prefers-reduced-motion:reduce){.login-btn,.login-chev{transition:none}}
