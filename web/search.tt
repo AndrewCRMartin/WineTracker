@@ -137,14 +137,17 @@ my ($aSelect, $aFrom, $aWhere, $aOrderBy) = HTML::ReadSQLParts("search.sql");
 
 AddStatusToSQL($aWhere, $status);
 AddReadyToSQL($aWhere, $readiness);
-AddTypeToSQL($aWhere, $type);
-AddRegionToSQL($aWhere, $regionid);
+
+# Values for the ? placeholders, in the order they appear in the SQL
+my @params = (@priceBounds, @vintageBounds);
+AddTypeToSQL($aWhere, \@params, $type);
+AddRegionToSQL($aWhere, \@params, $regionid);
 
 my $sql = HTML::BuildSQL($aSelect, $aFrom, $aWhere, $aOrderBy);
 
 print "<pre>\n$sql\n</pre>\n" if(defined($::DEBUG));
 
-my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql, (@priceBounds, @vintageBounds));
+my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql, @params);
 ## Vintage: $vintageBounds[0] - $vintageBounds[1]
 ## Price:   $priceBounds[0] - $priceBounds[1]
 
@@ -228,16 +231,24 @@ sub AddStatusToSQL
 
 sub AddTypeToSQL
 {
-    my($aWhere, $typeid) = @_;
+    my($aWhere, $aParams, $typeid) = @_;
 
-    push @$aWhere, "   AND  c.typeid = $typeid\n" if($typeid);
+    if($typeid =~ /^[0-9]{1,9}$/ && $typeid > 0)
+    {
+        push @$aWhere, "   AND  c.typeid = ?\n";
+        push @$aParams, $typeid;
+    }
 }
 
 sub AddRegionToSQL
 {
-    my($aWhere, $regionid) = @_;
+    my($aWhere, $aParams, $regionid) = @_;
 
-    push @$aWhere, "   AND  r.regionid = $regionid\n" if($regionid);
+    if($regionid =~ /^[0-9]{1,9}$/ && $regionid > 0)
+    {
+        push @$aWhere, "   AND  r.regionid = ?\n";
+        push @$aParams, $regionid;
+    }
 }
 
 sub AddReadyToSQL

@@ -6,9 +6,14 @@
 #
 # The first time, it also creates the "secret" file (next to the password file) that signs
 # the login cookies. Afterwards make both files readable by the web server only, e.g.
-#   chown www-data /var/www/wine/passwd /var/www/wine/secret && chmod 600 /var/www/wine/passwd /var/www/wine/secret
+#   chown apache /var/www/wine/passwd /var/www/wine/secret && chmod 600 /var/www/wine/passwd /var/www/wine/secret
+# (the web server's user is "apache" on Fedora/Red Hat, "www-data" on Debian/Ubuntu).
+# This is only needed once: later changes keep the password file's owner and permissions.
 use strict;
 use warnings;
+use Errno qw(ENOENT);
+
+umask 077;                                             # new files are private from the start
 
 my ($file, $user, $flag) = @ARGV;
 die "usage: perl adduser.pl PASSWORD_FILE USERNAME [--delete]\n" unless defined $file && defined $user;
@@ -36,7 +41,15 @@ sub ask {
 }
 
 my @lines;
-if (open my $in, '<:encoding(UTF-8)', $file) { @lines = <$in>; chomp @lines }
+my @stat;                                              # of the existing file, if there is one
+if (open my $in, '<:encoding(UTF-8)', $file) {
+    @stat  = stat $in;
+    @lines = <$in>;
+    chomp @lines;
+    close $in;
+} elsif ($! != ENOENT) {                               # it exists but we can't read it: don't replace it
+    die "cannot read $file: $!. Nothing was changed.\n";
+}
 my @others = grep { !/^\Q$user\E:/ } @lines;
 
 if (defined $flag && $flag eq '--delete') {
@@ -61,7 +74,9 @@ unless (-e $secret_file) {
     open my $s, '>', $secret_file or die "cannot write $secret_file: $!\n";
     chmod 0600, $secret_file;
     print $s random_chars(48, join '', (0 .. 9, 'a' .. 'z', 'A' .. 'Z')), "\n";
-    close $s;
+    close $s or die "write failed: $!\n";
+    my ($uid, $gid) = (stat $file)[4, 5];              # same owner as the password file
+    chown $uid, $gid, $secret_file or warn "cannot set the owner of $secret_file: $!\n";
     print "Created $secret_file\n";
 }
 
@@ -69,8 +84,21 @@ sub write_file {
     my @out = @_;
     my $tmp = "$file.tmp$$";
     open my $o, '>:encoding(UTF-8)', $tmp or die "cannot write $tmp: $!\n";
-    chmod 0600, $tmp;
     print $o "$_\n" for @out;
-    close $o or die "write failed: $!\n";
-    rename $tmp, $file or die "cannot replace $file: $!\n";
+    close $o or give_up($tmp, "write failed: $!");
+    if (@stat) {                                       # keep the owner and permissions of the old file
+        my ($mode, $uid, $gid) = @stat[2, 4, 5];
+        my ($new_uid, $new_gid) = (stat $tmp)[4, 5];
+        if ($new_uid != $uid || $new_gid != $gid) {
+            chown $uid, $gid, $tmp or give_up($tmp, "cannot keep the owner of $file: $! (try running this as root)");
+        }
+        chmod $mode & 0777, $tmp or give_up($tmp, "cannot keep the permissions of $file: $!");
+    }
+    rename $tmp, $file or give_up($tmp, "cannot replace $file: $!");
+}
+
+sub give_up {                                          # remove the temporary file and stop
+    my ($tmp, $message) = @_;
+    unlink $tmp;
+    die "$message. Nothing was changed.\n";
 }
