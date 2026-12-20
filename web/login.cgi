@@ -7,7 +7,7 @@ use utf8;
 use FindBin;
 use lib $FindBin::Bin;
 use CGI;
-use Auth qw(check_password login_cookie logout_cookie);
+use Auth qw(login_allowed_here check_password login_cookie logout_cookie);
 
 my $q = CGI->new;
 
@@ -37,6 +37,8 @@ redirect($back) unless ($ENV{REQUEST_METHOD} // '') eq 'POST';
 if (($q->param('action') // '') eq 'logout') {
     redirect($back, logout_cookie());
 }
+
+redirect($back) unless login_allowed_here();        # see the login settings in config.pm
 
 my ($user, $pass) = (scalar $q->param('username'), scalar $q->param('password'));
 if (check_password($user, $pass)) {

@@ -24,6 +24,11 @@ package Auth;
 # and the folder is public. Anyone who could download .htsecret could log in as anybody.
 # Removing a user from the file logs them out straight away.
 #
+# Where logins work from, and how long they last, are set in config.pm (loginLocalOnly,
+# loginNetworks, loginBlocked, loginDays). From anywhere else nobody counts as logged in,
+# even with a valid cookie, and the Login button is not offered. If those settings are
+# missing or wrong, nobody can log in (and the reason goes to the web server's error log).
+#
 # The cookie holds   username|expiry|signature   where the signature is an HMAC-SHA256 of the
 # first two parts made with the secret, so it cannot be forged or edited without the secret.
 use strict;
@@ -33,6 +38,7 @@ use Exporter 'import';
 use Digest::SHA qw(hmac_sha256_hex);
 use File::Basename qw(dirname);
 use Cwd qw(abs_path);
+use config;
 
 # Escape anything that came from the database (or the URL) before it goes into HTML.
 sub h {
@@ -42,14 +48,14 @@ sub h {
     return $s;
 }
 
-our @EXPORT_OK = qw(logged_in require_login check_password login_cookie logout_cookie login_button);
+our @EXPORT_OK = qw(login_allowed_here logged_in require_login check_password login_cookie logout_cookie login_button);
 
 # ---- settings ---------------------------------------------------------------------------
 my $HERE = dirname(abs_path(__FILE__));                             # the folder this module is in
 our $PASSWD_FILE   = $ENV{WINE_PASSWD} // "$HERE/.htpasswd";        # username:hash lines
 our $SECRET_FILE   = $ENV{WINE_SECRET} // "$HERE/.htsecret";        # random text, made by adduser.pl
 our $COOKIE_NAME   = 'wine_auth';
-our $SESSION_HOURS = 8;                                              # how long a login lasts
+our $SESSION_DAYS  = ($config::loginDays // '') =~ /^[1-9][0-9]{0,4}\z/ ? $config::loginDays : 1;   # how long a login lasts
 
 my $USER_RE = qr/^[A-Za-z0-9_.@-]{1,32}$/;
 # Used to spend the same time on an unknown username as on a wrong password.
@@ -80,6 +86,45 @@ sub _path {
     return $dir =~ m{^/[A-Za-z0-9_.~/-]*\z} ? $dir : '/';
 }
 
+# ---- where logins are allowed from (settings in config.pm) ----------------------------
+sub _ip4 {                          # "192.168.0.5" -> number, or undef if it isn't an IPv4 address
+    my $ip = shift // '';
+    my @n = $ip =~ /^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\z/ or return undef;
+    return undef if grep { $_ > 255 } @n;
+    return ($n[0] << 24) | ($n[1] << 16) | ($n[2] << 8) | $n[3];
+}
+
+sub _network {                      # "192.168.0.0/24" (or a single address) -> [base, mask]; dies if wrong
+    my $net = shift // '';
+    my ($base, $bits) = $net =~ m{^([0-9.]+)(?:/([0-9]{1,2}))?\z};
+    $bits //= 32;
+    my $b = _ip4($base);
+    die "Auth: '$net' in config.pm is not an address or address/prefix\n" unless defined $b && $bits <= 32;
+    my $mask = $bits ? (0xFFFFFFFF << (32 - $bits)) & 0xFFFFFFFF : 0;
+    return [$b & $mask, $mask];
+}
+
+# True if logins are allowed from the visitor's address. REMOTE_ADDR is set by Apache from
+# the connection itself, so the browser cannot fake it (unlike X-Forwarded-For).
+sub login_allowed_here {
+    my $ok = eval {
+        my $local_only = $config::loginLocalOnly // 1;
+        die "Auth: loginLocalOnly in config.pm must be 0 or 1\n" unless $local_only =~ /^[01]\z/;
+        my @blocked = map { _network($_) } @config::loginBlocked;     # checks every entry
+        my @local   = map { _network($_) } @config::loginNetworks;
+        die "Auth: loginNetworks in config.pm is empty, so nobody can log in\n" if $local_only && !@local;
+
+        my $addr = ($ENV{REMOTE_ADDR} // '') =~ s/^::ffff://ir;   # IPv4 address written as IPv6
+        my $ip   = _ip4($addr);
+        my $in   = sub { my $n = shift; defined $ip && ($ip & $n->[1]) == $n->[0] };
+        return 0 if grep { $in->($_) } @blocked;
+        return 1 if !$local_only;
+        return (grep { $in->($_) } @local) ? 1 : 0;
+    };
+    if (!defined $ok) { warn $@; return 0 }                  # a mistake in config.pm: nobody logs in
+    return $ok;
+}
+
 sub _https { return (($ENV{HTTPS} // '') =~ /^(on|1)$/i || ($ENV{REQUEST_SCHEME} // '') eq 'https') ? 1 : 0 }
 
 # ---- the password file ------------------------------------------------------------------
@@ -97,6 +142,7 @@ sub _stored_hash {                  # the user's hash from the password file, or
 
 sub check_password {
     my ($user, $pass) = @_;
+    return 0 unless login_allowed_here();
     return 0 unless defined $user && defined $pass && $user =~ $USER_RE && length $pass && length $pass < 1000;
 
     my $stored = _stored_hash($user);
@@ -111,10 +157,10 @@ sub check_password {
 sub login_cookie {
     my $user = shift;
     die "Auth: bad username\n" unless $user =~ $USER_RE;
-    my $expires = time + $SESSION_HOURS * 3600;
+    my $expires = time + $SESSION_DAYS * 86400;
     my $payload = "$user|$expires";
     my $value   = "$payload|" . hmac_sha256_hex($payload, _secret());
-    return "Set-Cookie: $COOKIE_NAME=$value; Path=" . _path() . "; Max-Age=" . ($SESSION_HOURS * 3600)
+    return "Set-Cookie: $COOKIE_NAME=$value; Path=" . _path() . "; Max-Age=" . ($SESSION_DAYS * 86400)
          . '; HttpOnly; SameSite=Lax' . (_https() ? '; Secure' : '');
 }
 
@@ -124,6 +170,7 @@ sub logout_cookie {
 
 # The function for other pages: the logged-in username, or undef.
 sub logged_in {
+    return undef unless login_allowed_here();
     my ($raw) = ($ENV{HTTP_COOKIE} // '') =~ /(?:^|;\s*)\Q$COOKIE_NAME\E=([^;]*)/ or return undef;
     my ($user, $expires, $sig) = $raw =~ /^([A-Za-z0-9_.@-]{1,32})\|(\d{1,12})\|([0-9a-f]{64})$/ or return undef;
     return undef if $expires <= time;
@@ -152,10 +199,19 @@ sub login_button {
     my $status = $o{status} // '';
     my $back   = h($o{return} // 'index.cgi');
 
+    if (!login_allowed_here()) {                       # away from home: no login at all
+        print <<"HTML";
+<div class="login login-in">
+  <div class="login-who"><span class="login-t">Log in</span><span class="login-s">Only available on the home network</span></div>
+</div>
+HTML
+        return;
+    }
+
     if (defined $user) {
         print <<"HTML";
 <div class="login login-in">
-  <div class="login-who"><span class="login-t">Signed in as @{[ h($user) ]}</span><span class="login-s">Your login lasts $SESSION_HOURS hours</span></div>
+  <div class="login-who"><span class="login-t">Signed in as @{[ h($user) ]}</span><span class="login-s">Your login lasts $SESSION_DAYS days</span></div>
   <form method="post" action="login.cgi">
     <input type="hidden" name="action" value="logout">
     <input type="hidden" name="return" value="$back">
