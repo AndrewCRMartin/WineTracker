@@ -4,6 +4,8 @@
 #
 #    POST remove.cgi   id=<collectionid>
 #
+# Only for logged-in users (see Auth.pm).
+#
 # Replies with plain text: the number of bottles left, or an error message
 # (with an HTTP error status).
 use strict;
@@ -12,6 +14,7 @@ use lib $RealBin;
 use CGI;
 use DBI;
 use config;
+use Auth qw(logged_in);
 
 my $cgi = new CGI;
 
@@ -21,6 +24,8 @@ if(($cgi->request_method() ne 'POST') ||
 {
     Reply('405 Method Not Allowed', 'Please use the Remove button');
 }
+
+Reply('401 Unauthorized', 'Please log in again to remove bottles') if(!defined(logged_in()));
 
 my $wineid = $cgi->param('id');
 Reply('400 Bad Request', 'Bad wine ID') if($wineid !~ /^[0-9]{1,9}\z/);

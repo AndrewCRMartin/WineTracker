@@ -44,6 +44,7 @@ a:focus-visible{outline:3px solid var(--rose);outline-offset:3px}
 .remove{width:100%;min-height:48px;margin-top:12px;border:0;border-radius:16px;background:var(--ink);color:var(--bg);font:600 1.05rem Karla,sans-serif;cursor:pointer}
 .remove:disabled{opacity:.45;cursor:default}
 .remove:focus-visible{outline:3px solid var(--rose);outline-offset:3px}
+.remove-login{display:block;margin-top:12px;color:var(--muted);font-weight:600}
 .remove-msg{color:var(--rose);font-weight:600;font-size:.95rem;margin-top:6px}
 .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 18px}
 .box .k{font-size:.82rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}

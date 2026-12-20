@@ -6,6 +6,7 @@ use CGI;
 use DBI;
 use HTML;
 use config;
+use Auth qw(logged_in);
 
 my $cgi = new CGI;
 print $cgi->header();
@@ -43,6 +44,9 @@ my $bottleSize     = SetBottleSize($data{'Size'});
 my $prodWine       = SetProducerWine($data{'Producer'}, $data{'Wine'});
 my $removeID       = ($wineid =~ /^[0-9]+\z/) ? $wineid : '';
 my $removeOff      = ($data{'Bottles'} > 0) ? '' : 'disabled';
+my $removeButton   = defined(logged_in())   # Only logged-in users can remove bottles
+    ? qq{<button type="button" class="remove" id="remove" data-id="$removeID" $removeOff>Remove</button>}
+    : qq{<a class="remove-login" href="index.cgi">Log in to remove bottles</a>};
 
 print <<__EOF;
 
@@ -70,7 +74,7 @@ print <<__EOF;
     <div class="stockrow">
       <div>
         <div class="box"><div class="k">In stock</div><div class="v"><span id="bottles" aria-live="polite">$data{'Bottles'}</span> bottles</div><div class="n"></div></div>
-        <button type="button" class="remove" id="remove" data-id="$removeID" $removeOff>Remove</button>
+        $removeButton
         <div class="remove-msg" id="remove-msg" role="alert"></div>
       </div>
       <div class="box"><div class="k">Location</div><div class="v">$data{'Location'}</div><div class="n"></div></div>
@@ -109,6 +113,7 @@ sub PrintRemoveScript
 <script>
 (function () {
   var btn = document.getElementById('remove');
+  if (!btn) return;                            // not logged in
   var count = document.getElementById('bottles'), msg = document.getElementById('remove-msg');
   btn.addEventListener('click', function () {
     btn.disabled = true;                       // until the reply arrives
@@ -124,6 +129,8 @@ sub PrintRemoveScript
           btn.disabled = (+text === 0);
         } else if (r.status === 409) {         // none left, e.g. removed from another window
           count.textContent = '0';
+          msg.textContent = text;
+        } else if (r.status === 401) {         // the login has run out
           msg.textContent = text;
         } else {
           throw new Error();

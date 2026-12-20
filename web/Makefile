@@ -1,6 +1,6 @@
 DEST=/home/httpd/html/winetracker
 INCLUDES=header.tt footer.tt svg.tt navbar.tt
-TARGETS=index.html listregions.cgi region.cgi scrollable.cgi \
+TARGETS=index.cgi index.html listregions.cgi region.cgi scrollable.cgi \
         wine.cgi price.cgi search.cgi
 
 all :   $(TARGETS)
@@ -12,8 +12,12 @@ all :   $(TARGETS)
 	cp *.html $(DEST)
 	cp *.css  $(DEST)
 
-index.html : index.tt $(INCLUDES)
+index.cgi : index.tt $(INCLUDES)
 	tpage $< > $@
+
+# Apache looks for index.html first, so it just sends visitors on to index.cgi
+index.html : Makefile
+	printf '<!DOCTYPE html>\n<meta http-equiv="refresh" content="0; url=index.cgi">\n<a href="index.cgi">Wine Tracker</a>\n' > $@
 
 listregions.cgi : listregions.tt $(INCLUDES)
 	tpage --define regionsactive='active' $< >$@

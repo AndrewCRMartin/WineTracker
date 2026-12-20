@@ -1,14 +1,16 @@
 #!/usr/bin/perl
 # Adds a user (or changes their password) in the password file, or removes them.
 #
-#   perl adduser.pl /var/www/wine/passwd alice           asks for a password
-#   perl adduser.pl /var/www/wine/passwd alice --delete  removes the user
+#   sudo perl adduser.pl /home/httpd/html/winetracker/.htpasswd alice           asks for a password
+#   sudo perl adduser.pl /home/httpd/html/winetracker/.htpasswd alice --delete  removes the user
 #
-# The first time, it also creates the "secret" file (next to the password file) that signs
-# the login cookies. Afterwards make both files readable by the web server only, e.g.
-#   chown apache /var/www/wine/passwd /var/www/wine/secret && chmod 600 /var/www/wine/passwd /var/www/wine/secret
-# (the web server's user is "apache" on Fedora/Red Hat, "www-data" on Debian/Ubuntu).
+# The first time, it also creates the cookie secret, .htsecret, next to the password file.
+# Afterwards make both files readable by the web server only:
+#   sudo chown apache:apache /home/httpd/html/winetracker/.htpasswd /home/httpd/html/winetracker/.htsecret
 # This is only needed once: later changes keep the password file's owner and permissions.
+#
+# The file names must start with ".ht" because the folder is public: Apache refuses to send
+# such files to browsers (this script refuses any other name).
 use strict;
 use warnings;
 use Errno qw(ENOENT);
@@ -18,6 +20,8 @@ umask 077;                                             # new files are private f
 my ($file, $user, $flag) = @ARGV;
 die "usage: perl adduser.pl PASSWORD_FILE USERNAME [--delete]\n" unless defined $file && defined $user;
 die "Username must be 1-32 letters, digits, or . _ @ -\n" unless $user =~ /^[A-Za-z0-9_.@-]{1,32}$/;
+die "The password file's name must start with .ht (e.g. .htpasswd) so the web server won't send it\n"
+    unless $file =~ m{(?:^|/)\.ht[^/]*$};
 
 sub random_chars {
     my ($n, $set) = @_;
@@ -69,7 +73,7 @@ write_file(@others, "$user:$hash");
 print((@others == @lines - 0 && !grep({ /^\Q$user\E:/ } @lines)) ? "Added $user.\n" : "Updated $user.\n");
 
 # the cookie-signing secret
-(my $secret_file = $file) =~ s{[^/]*$}{secret};
+(my $secret_file = $file) =~ s{[^/]*$}{.htsecret};
 unless (-e $secret_file) {
     open my $s, '>', $secret_file or die "cannot write $secret_file: $!\n";
     chmod 0600, $secret_file;

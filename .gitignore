@@ -1,4 +1,5 @@
 *.html
+index.cgi
 listregions.cgi
 region.cgi
 wine.cgi

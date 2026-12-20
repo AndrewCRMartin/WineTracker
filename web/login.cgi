@@ -30,7 +30,7 @@ sub redirect {
     exit;
 }
 
-my $back = safe_target($q->param('return'));
+my $back = safe_target(scalar $q->param('return'));
 
 redirect($back) unless ($ENV{REQUEST_METHOD} // '') eq 'POST';
 

@@ -1,5 +1,5 @@
 package Auth;
-# Simple login for the Vine & Cellar pages: a username/password file on the server and a
+# Simple login for the Wine Tracker pages: a username/password file on the server and a
 # signed cookie that says "this person is logged in".
 #
 # On any page that should know who is logged in:
@@ -8,7 +8,7 @@ package Auth;
 #     my $user = logged_in();            # the username, or undef if nobody is logged in
 #
 #     require_login();                   # or: send visitors who are not logged in back to the
-#                                        # shop page (call this BEFORE printing anything)
+#                                        # home page (call this BEFORE printing anything)
 #
 # Other functions (used by login.cgi and index.cgi):
 #     check_password($user, $pass)       true if the username and password match the file
@@ -17,8 +17,12 @@ package Auth;
 #     login_button(%opts)                prints the full-width Login button (see below)
 #
 # The password file is plain text, one "username:hash" per line (add users with adduser.pl).
-# The hash is SHA-512 crypt ($6$...), so the passwords themselves are never stored. Keep the
-# file, and the cookie "secret" file, OUTSIDE the web server's public folder.
+# The hash is SHA-512 crypt ($6$...), so the passwords themselves are never stored.
+#
+# Both files (.htpasswd and the cookie secret, .htsecret) live in the same folder as this
+# module. Their names MUST start with ".ht": Apache refuses to send such files to browsers,
+# and the folder is public. Anyone who could download .htsecret could log in as anybody.
+# Removing a user from the file logs them out straight away.
 #
 # The cookie holds   username|expiry|signature   where the signature is an HMAC-SHA256 of the
 # first two parts made with the secret, so it cannot be forged or edited without the secret.
@@ -27,13 +31,23 @@ use warnings;
 use utf8;
 use Exporter 'import';
 use Digest::SHA qw(hmac_sha256_hex);
-use WineShop qw(h);
+use File::Basename qw(dirname);
+use Cwd qw(abs_path);
+
+# Escape anything that came from the database (or the URL) before it goes into HTML.
+sub h {
+    my $s = shift // '';
+    $s =~ s/&/&amp;/g;  $s =~ s/</&lt;/g;  $s =~ s/>/&gt;/g;
+    $s =~ s/"/&quot;/g; $s =~ s/'/&#39;/g;
+    return $s;
+}
 
 our @EXPORT_OK = qw(logged_in require_login check_password login_cookie logout_cookie login_button);
 
 # ---- settings ---------------------------------------------------------------------------
-our $PASSWD_FILE   = $ENV{WINE_PASSWD} // '/var/www/wine/passwd';   # username:hash lines
-our $SECRET_FILE   = $ENV{WINE_SECRET} // '/var/www/wine/secret';   # random text, made by adduser.pl
+my $HERE = dirname(abs_path(__FILE__));                             # the folder this module is in
+our $PASSWD_FILE   = $ENV{WINE_PASSWD} // "$HERE/.htpasswd";        # username:hash lines
+our $SECRET_FILE   = $ENV{WINE_SECRET} // "$HERE/.htsecret";        # random text, made by adduser.pl
 our $COOKIE_NAME   = 'wine_auth';
 our $SESSION_HOURS = 8;                                              # how long a login lasts
 
@@ -59,25 +73,33 @@ sub _secret {
     return $secret;
 }
 
+# The cookie is only sent to the folder these scripts are in (e.g. /winetracker/),
+# not to every page on the server.
+sub _path {
+    my $dir = ($ENV{SCRIPT_NAME} // '') =~ s{[^/]*\z}{}r;
+    return $dir =~ m{^/[A-Za-z0-9_.~/-]*\z} ? $dir : '/';
+}
+
 sub _https { return (($ENV{HTTPS} // '') =~ /^(on|1)$/i || ($ENV{REQUEST_SCHEME} // '') eq 'https') ? 1 : 0 }
 
 # ---- the password file ------------------------------------------------------------------
+sub _stored_hash {                  # the user's hash from the password file, or undef
+    my $user = shift;
+    open my $fh, '<:encoding(UTF-8)', $PASSWD_FILE or do { warn "Auth: cannot read $PASSWD_FILE: $!\n"; return undef };
+    while (my $line = <$fh>) {
+        chomp $line;
+        next if $line =~ /^\s*(#|$)/;
+        my ($u, $hash) = split /:/, $line, 2;
+        return $hash if defined $u && $u eq $user && defined $hash;
+    }
+    return undef;
+}
+
 sub check_password {
     my ($user, $pass) = @_;
     return 0 unless defined $user && defined $pass && $user =~ $USER_RE && length $pass && length $pass < 1000;
 
-    my $stored;
-    if (open my $fh, '<:encoding(UTF-8)', $PASSWD_FILE) {
-        while (my $line = <$fh>) {
-            chomp $line;
-            next if $line =~ /^\s*(#|$)/;
-            my ($u, $hash) = split /:/, $line, 2;
-            if (defined $u && $u eq $user && defined $hash) { $stored = $hash; last }
-        }
-    } else {
-        warn "Auth: cannot read $PASSWD_FILE: $!\n";
-    }
-
+    my $stored = _stored_hash($user);
     my $hash = $stored // $DUMMY_HASH;                  # unknown user: still do the slow check
     my $try  = crypt($pass, $hash);
     die "Auth: this system's crypt() does not support SHA-512 hashes\n"
@@ -92,12 +114,12 @@ sub login_cookie {
     my $expires = time + $SESSION_HOURS * 3600;
     my $payload = "$user|$expires";
     my $value   = "$payload|" . hmac_sha256_hex($payload, _secret());
-    return "Set-Cookie: $COOKIE_NAME=$value; Path=/; Max-Age=" . ($SESSION_HOURS * 3600)
+    return "Set-Cookie: $COOKIE_NAME=$value; Path=" . _path() . "; Max-Age=" . ($SESSION_HOURS * 3600)
          . '; HttpOnly; SameSite=Lax' . (_https() ? '; Secure' : '');
 }
 
 sub logout_cookie {
-    return "Set-Cookie: $COOKIE_NAME=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax" . (_https() ? '; Secure' : '');
+    return "Set-Cookie: $COOKIE_NAME=; Path=" . _path() . "; Max-Age=0; HttpOnly; SameSite=Lax" . (_https() ? '; Secure' : '');
 }
 
 # The function for other pages: the logged-in username, or undef.
@@ -107,7 +129,8 @@ sub logged_in {
     return undef if $expires <= time;
     my $good = eval { hmac_sha256_hex("$user|$expires", _secret()) };
     if (!defined $good) { warn $@; return undef }       # no secret file: nobody counts as logged in
-    return _same($sig, $good) ? $user : undef;
+    return undef unless _same($sig, $good);
+    return defined _stored_hash($user) ? $user : undef;   # still in the password file?
 }
 
 # For pages that are for logged-in people only. Call before printing anything.
@@ -122,7 +145,7 @@ sub require_login {
 #   login_button(user => $user, status => 'failed' | 'required' | '', return => $url)
 # Prints a full-width button. Clicking it opens a username/password form that posts to
 # login.cgi. When someone is logged in it shows their name and a Log out button instead.
-# Needs /css/login.css.
+# Needs login.css.
 sub login_button {
     my %o      = @_;
     my $user   = $o{user};

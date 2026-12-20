@@ -1,15 +1,29 @@
+#!/usr/bin/perl
+use strict;
+use FindBin qw( $RealBin );
+use lib $RealBin;
+use CGI;
+use Auth qw(logged_in login_button);
+
+my $cgi = new CGI;
+print $cgi->header();
+
+# Who is logged in, and did a login just fail (or was one needed)?
+my $user       = logged_in();
+my $loginState = ($cgi->param('login') // '') =~ /^(failed|required)$/ ? $1 : '';
+
+print <<'__EOF';
 [% INCLUDE "header.tt" css='winetracker.css' %]
     [% INCLUDE "svg.tt" %]
     <div class="wrap">
       <header>
         <h1>Wine Tracker</h1>
       </header>
+__EOF
 
-      <!-- Login: no action attached yet -->
-      <button type="button" class="login-btn">
-        <span class="t">Log in</span>
-        <span class="v">Sign in with your username and password</span>
-      </button>
+login_button(user => $user, status => $loginState, return => 'index.cgi');
+
+print <<'__EOF';
       
       <div class="tiles" role="group" aria-label="Browse wines by">
       
@@ -70,4 +84,5 @@
       </div>
     </div>
     
-[% footer.tt %]
+[% INCLUDE "footer.tt" %]
+__EOF

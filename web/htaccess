@@ -1,2 +1,8 @@
 Options +ExecCGI
 AddHandler cgi-script .cgi
+
+# Never send the login files (.htpasswd, .htsecret) to browsers.
+# (Apache's main configuration already does this; this is a second guard.)
+<Files ".ht*">
+    Require all denied
+</Files>

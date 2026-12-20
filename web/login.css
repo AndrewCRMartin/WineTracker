@@ -1,5 +1,7 @@
-/* Styles for the Login button (Auth.pm, login_button). Uses the colour tokens from shop.css. */
+/* Styles for the Login button (Auth.pm, login_button). Uses the colour tokens from winetracker.css. */
 .login{margin:0 0 14px}
+/* Set directly: box-sizing is not inherited through <details> */
+.login,.login *{box-sizing:border-box}
 
 /* the full-width button */
 .login-btn,.login-in{display:flex;align-items:center;gap:16px;width:100%;min-height:76px;padding:12px 22px;
