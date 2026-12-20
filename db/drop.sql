@@ -7,3 +7,4 @@ drop table vendor;
 drop table winenames;
 drop table producers;
 drop table region;
+drop table drunk;

@@ -38,6 +38,13 @@ CREATE TABLE vendor (
    name     CHAR(30)
 );
 
+CREATE TABLE drunk (
+   collectionid INT,
+   bottles      INT,
+   CONSTRAINT fk_drunk_collection FOREIGN KEY (collectionid)
+              REFERENCES collection (collectionid)
+);
+
 CREATE TABLE collection (
    collectionid INT PRIMARY KEY,
    winenameid   INT,
