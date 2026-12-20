@@ -1,0 +1,736 @@
+ ▐▛███▛█   Claude Code v2.1.353
+▝▜██████▀  Opus 5.5 with medium effort · Claude Pro
+ ▝▝   ▝▝   /disk1/home/amartin/git/WineTracker
+
+
+❯ examine the WineTracker repository that we are now in. Elements of this have  
+  been written by Claude and used as ideas for what was written by me. The auth 
+  code was wrtitten recently by you and has not, as yet been integrated at      
+  all. Do not do anything to the code yet                                       
+
+  Ran 11 shell commands · 2 failed (ctrl+o to expand)
+
+● The main pieces are read. A few suspected problems are worth confirming, using
+  temporary files outside the repo.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I've read the repository and changed nothing in it. I also ran the auth code
+  against throwaway password files in a temporary directory, but I haven't
+  tested it through Apache or queried the live database.
+
+  How WineTracker works
+
+  - Database (db/): a PostgreSQL collection table plus lookup tables, loaded
+    from shed.csv (297 rows) by populate.pl. PUBLIC gets SELECT only.
+  - Web (web/): Perl CGI scripts generated from .tt files by tpage. The SQL is
+    in separate files, and HTML.pm runs it and prints the tables.
+  - My earlier code: your PullDown.pm and ThreeStateButton.pm are adapted from
+    it, with h() copied in so they don't need WineShop.pm. The numbered versions
+    are in ATTIC.
+  - Unfinished parts: "In-bond" and "Statistics" both lead to the "Everything"
+    page, and nothing edits the data yet.
+
+  The auth code
+
+  It uses a file of SHA-512 password hashes and a signed cookie that lasts 8
+  hours. Login, wrong-password rejection and tamper detection all worked in my
+  tests.
+
+  To integrate it:
+  - Only four files matter: Auth.pm, login.cgi, adduser.pl and login.css.
+    auth/index.cgi is a demo for the old fictional shop and doesn't compile,
+    because auth/PullDown.pm is an older version.
+  - WineShop.pm isn't needed: Auth.pm only uses its h().
+  - The home page doesn't fit: auth redirects to index.cgi, but yours is a
+    static index.html, which can't show who is logged in.
+  - Order matters: your scripts print the header first, but require_login() must
+    run before any output.
+
+  Faults in what I wrote:
+  - adduser.pl can wipe all users. If it can't read the password file but can
+    write to the directory, it replaces the file with just the new user. I
+    reproduced this.
+  - Running adduser.pl as root can break logins. It recreates the file as
+    root-only, so Apache can't read it until you chown it again. The
+    instructions also say www-data, but on your machine it's apache.
+  - Deleted users stay logged in until their cookie expires, and changing a
+    password doesn't end existing sessions either.
+  - The cookie covers the whole server (Path=/), not just /winetracker. It is
+    only marked Secure over HTTPS, so without HTTPS passwords travel in clear.
+
+  Problems in the main code
+
+  - SQL injection: search.tt:233 and :240 put type and region straight into the
+    SQL. Fix this before giving the web user write access.
+  - Unescaped output (XSS): examples are region in region.tt:27 and the slider
+    values in search.tt.
+  - Search hides 15 wines: 10 have no vintage (stored as 0) and 5 have bracketed
+    vintages (stored as negatives), so the vintage filter always excludes them.
+  - Drinking window gaps: wines whose window starts or ends this year can match
+    none of the three states. The 271 wines with no window count as "Ready".
+  - Notes and scores never show: wine.tt calls both functions without arguments,
+    and their contents are commented out.
+  - Missing footer: index.tt:67 has [% footer.tt %] without INCLUDE.
+
+  Before integrating
+
+  What should login protect: the whole site, or only future editing pages with
+  browsing left open? I'd suggest the second if you're happy for the collection
+  and prices to be visible. Whichever you choose, I'd fix the adduser.pl and SQL
+  injection problems first.
+
+✻ Worked for 1m 15s · done 11:03
+
+❯ Fix the adduser.pl and SQL injection problems                                 
+
+● Bash(cd /disk1/home/amartin/git/WineTracker
+      cat > /tmp/claude-1100/s/755765660384/scratchpad/fix.py <<'E'…)
+  ⎿  diff --git a/auth/adduser.pl b/auth/adduser.pl
+     index acbd130..bc0cf6a 100755
+     --- a/auth/adduser.pl
+     … +165 lines (ctrl+o to expand)
+  ⎿  Updated auth/adduser.pl +34 -6
+       6  #
+       7  # The first time, it also creates the "secret" file (next to th
+          e password file) that signs
+       8  # the login cookies. Afterwards make both files readable by the
+           web server only, e.g.
+       9 -#   chown www-data /var/www/wine/passwd /var/www/wine/secret &&
+         - chmod 600 /var/www/wine/passwd /var/www/wine/secret           
+       9 +#   chown apache /var/www/wine/passwd /var/www/wine/secret && c
+         +hmod 600 /var/www/wine/passwd /var/www/wine/secret             
+      10 +# (the web server's user is "apache" on Fedora/Red Hat, "www-da
+         +ta" on Debian/Ubuntu).                                         
+      11 +# This is only needed once: later changes keep the password fil
+         +e's owner and permissions.                                     
+      12  use strict;
+      13  use warnings;
+      14 +use Errno qw(ENOENT);                                          
+      15 
+      16 +umask 077;                                             # new fi
+         +les are private from the start                                 
+      17 +                                                               
+      18  my ($file, $user, $flag) = @ARGV;
+      19  die "usage: perl adduser.pl PASSWORD_FILE USERNAME [--delete]\n
+          " unless defined $file && defined $user;
+      20  die "Username must be 1-32 letters, digits, or . _ @ -\n" unles
+          s $user =~ /^[A-Za-z0-9_.@-]{1,32}$/;
+     ...
+      41  }
+      42 
+      43  my @lines;
+      39 -if (open my $in, '<:encoding(UTF-8)', $file) { @lines = <$in>; 
+         -chomp @lines }                                                 
+      44 +my @stat;                                              # of the
+         + existing file, if there is one                                
+      45 +if (open my $in, '<:encoding(UTF-8)', $file) {                 
+      46 +    @stat  = stat $in;                                         
+      47 +    @lines = <$in>;                                            
+      48 +    chomp @lines;                                              
+      49 +    close $in;                                                 
+      50 +} elsif ($! != ENOENT) {                               # it exi
+         +sts but we can't read it: don't replace it                     
+      51 +    die "cannot read $file: $!. Nothing was changed.\n";       
+      52 +}                                                              
+      53  my @others = grep { !/^\Q$user\E:/ } @lines;
+      54 
+      55  if (defined $flag && $flag eq '--delete') {
+     ...
+      74      open my $s, '>', $secret_file or die "cannot write $secret_
+          file: $!\n";
+      75      chmod 0600, $secret_file;
+      76      print $s random_chars(48, join '', (0 .. 9, 'a' .. 'z', 'A'
+           .. 'Z')), "\n";
+      64 -    close $s;                                                  
+      77 +    close $s or die "write failed: $!\n";                      
+      78 +    my ($uid, $gid) = (stat $file)[4, 5];              # same o
+         +wner as the password file                                      
+      79 +    chown $uid, $gid, $secret_file or warn "cannot set the owne
+         +r of $secret_file: $!\n";                                      
+      80      print "Created $secret_file\n";
+     … +26 lines (ctrl+o to expand)
+  ⎿  Updated web/search.tt +18 -7
+      137 
+      138  AddStatusToSQL($aWhere, $status);
+      139  AddReadyToSQL($aWhere, $readiness);
+      140 -AddTypeToSQL($aWhere, $type);                                 
+      141 -AddRegionToSQL($aWhere, $regionid);                           
+      140 
+      141 +# Values for the ? placeholders, in the order they appear in t
+          +he SQL                                                        
+      142 +my @params = (@priceBounds, @vintageBounds);                  
+      143 +AddTypeToSQL($aWhere, \@params, $type);                       
+      144 +AddRegionToSQL($aWhere, \@params, $regionid);                 
+      145 +                                                              
+      146  my $sql = HTML::BuildSQL($aSelect, $aFrom, $aWhere, $aOrderBy)
+           ;
+      147 
+      148  print "<pre>\n$sql\n</pre>\n" if(defined($::DEBUG));
+      149 
+      147 -my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql, (@pri
+          -ceBounds, @vintageBounds));                                   
+      150 +my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql, @para
+          +ms);                                                          
+      151  ## Vintage: $vintageBounds[0] - $vintageBounds[1]
+      152  ## Price:   $priceBounds[0] - $priceBounds[1]
+      153 
+     ...
+      231 
+      232  sub AddTypeToSQL
+      233  {
+      231 -    my($aWhere, $typeid) = @_;                                
+      234 +    my($aWhere, $aParams, $typeid) = @_;                      
+      235 
+      233 -    push @$aWhere, "   AND  c.typeid = $typeid\n" if($typeid);
+      236 +    if($typeid =~ /^[0-9]{1,9}$/ && $typeid > 0)              
+      237 +    {                                                         
+      238 +        push @$aWhere, "   AND  c.typeid = ?\n";              
+      239 +        push @$aParams, $typeid;                              
+      240 +    }                                                         
+      241  }
+      242 
+      243  sub AddRegionToSQL
+      244  {
+      238 -    my($aWhere, $regionid) = @_;                              
+      245 +    my($aWhere, $aParams, $regionid) = @_;                    
+      246 
+      240 -    push @$aWhere, "   AND  r.regionid = $regionid\n" if($regi
+          -onid);                                                        
+     … +8 lines (ctrl+o to expand)
+
+● I've fixed both problems, and neither change is committed. The live site still
+  has the injection hole until you run make in web/, because I didn't rebuild
+  or deploy anything.
+
+  auth/adduser.pl
+  - If the password file exists but can't be read, the script now stops and
+    leaves it untouched, so it can't wipe your other users.
+  - Updates keep the file's existing owner, group and permissions, so running it
+    as root should no longer lock Apache out. If it can't keep them, it stops
+    without changing anything.
+  - A newly created secret file gets the same owner as the password file.
+  - The instructions now say apache. You still need to run the chown once, after
+    creating the first user.
+
+  I tested adding, updating and deleting users, the unreadable file, and keeping
+  a different group and permissions. I couldn't test the change of owner, as
+  that needs root.
+
+  web/search.tt
+  - type and region must now be plain positive numbers, and they go to the
+    database as ? placeholders. Anything else is ignored, as if no filter had
+    been chosen.
+
+  I ran a temporary copy of the search page against your database, using
+  read-only queries:
+
+  ┌───────────────────────────────────┬─────────────────────┐
+  │        Filter (any status)        │        Wines        │
+  ├───────────────────────────────────┼─────────────────────┤
+  │ None                              │ 282                 │
+  ├───────────────────────────────────┼─────────────────────┤
+  │ Type 1                            │ 61                  │
+  ├───────────────────────────────────┼─────────────────────┤
+  │ Type 2                            │ 193                 │
+  ├───────────────────────────────────┼─────────────────────┤
+  │ Region 2                          │ 1                   │
+  ├───────────────────────────────────┼─────────────────────┤
+  │ type=1 OR 1=1 (injection attempt) │ 282, filter ignored │
+  └───────────────────────────────────┴─────────────────────┘
+
+  populate.pl also builds SQL by joining strings together. It only reads your
+  own CSV from the command line, so it isn't exposed to the web, but an
+  apostrophe in a note, score or bracket would make the import fail. I left that
+  alone, along with the unescaped output (XSS) and the other problems I listed
+  earlier.
+
+✻ Cogitated for 37s · done 11:05
+
+※ recap: We're preparing WineTracker for adding your login code, and the adduser.pl and search page SQL injection fixes are done and tested but uncommitted. Next, run make in web/ to put the search fix on the live site. (turn off recaps in /config)
+
+❯ commit and push                                                               
+
+  Pushed to NewStyle (ctrl+o to expand)
+
+● I committed the two fixes as e218e22 and pushed them to origin/auth. The
+  commit contains only auth/adduser.pl and web/search.tt.
+
+  The push also updated NewStyle on GitHub, which you didn't ask for. I ran a
+  plain git push, and your git setup appears to push every branch that has a
+  match on GitHub. Your local NewStyle was one commit ahead, so a0338e6 ("Added
+  Claude authorization code") went up too. That commit was already on GitHub in
+  auth, and nothing was overwritten. I should have named the branch, and will do
+  so in future. I've left NewStyle as it is; undoing it would need a
+  force-push, so tell me if you want that.
+
+  Not committed: db/create.sql has been modified and a claude/ directory has
+  appeared since my last check. I didn't make either change, so I assume they're
+  yours. The files that were already untracked (three .pm files in auth/ and
+  db/test.csv) are also still uncommitted.
+
+  The live site still needs make run in web/ to pick up the search fix.
+
+✻ Sautéed for 10s · done 11:09
+
+❯ Add a full-width login button to the web page above the large browse buttons. 
+  At the moment this should have a null action associated with it               
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd /disk1/home/amartin/git/WineTracker; cat claude/notes.md
+      python3 - <<'E'…)
+  ⎿  examine the WineTracker repository that we are now in. Elements of thi
+     s have been written by Claude and used as ideas for what was written b
+     y me. The auth code was
+     … +54 lines (ctrl+o to expand)
+  ⎿  Updated web/index.tt +6
+       4        <header>
+       5          <h1>Wine Tracker</h1>
+       6        </header>
+       7 +                                                               
+       8 +      <!-- Login: no action attached yet -->                   
+       9 +      <button type="button" class="login-btn">                 
+      10 +        <span class="t">Log in</span>                          
+      11 +        <span class="v">Sign in with your username and password
+         +</span>                                                        
+      12 +      </button>                                                
+      13 
+      14        <div class="tiles" role="group" aria-label="Browse wines
+          by">
+      15 
+  ⎿  Updated web/winetracker.css +21
+      39  header p{
+      40      margin:0;max-width:34em;color:var(--muted)
+      41  }
+      42 +                                                               
+      43 +/* Full-width login button above the tiles */                  
+      44 +.login-btn{                                                    
+      45 +    display:flex;flex-direction:column;justify-content:center; 
+      46 +    width:100%;min-height:76px;margin:0 0 14px;padding:12px 20p
+         +x;                                                             
+      47 +    font:inherit;color:var(--bg);background:var(--ink);text-ali
+         +gn:left;                                                       
+      48 +    border:0;border-radius:18px;cursor:pointer;transition:trans
+         +form .15s                                                      
+      49 +}                                                              
+      50 +.login-btn:active{                                             
+      51 +    transform:scale(.99)                                       
+      52 +}                                                              
+      53 +.login-btn:focus-visible{                                      
+      54 +    outline:3px solid var(--rose);outline-offset:3px           
+      55 +}                                                              
+      56 +.login-btn .t{                                                 
+      57 +    font:700 clamp(1.4rem,4.5vw,1.9rem)/1.15 Fraunces,Georgia,s
+         +erif                                                           
+      58 +}                                                              
+      59 +.login-btn .v{                                                 
+      60 +    font-size:.95rem;opacity:.8                                
+      61 +}                                                              
+      62 +                                                               
+      63  .tiles{
+      64      display:grid;grid-template-columns:repeat(2,1fr);gap:14px
+      65  }
+  ⎿  Created db/.#create.sql +1
+      1 +amartin@home.stagleys.co.uk.3307232:1794220698                  
+        \ No newline at end of file
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● The home page now has a full-width "Log in" button above the four browse
+  buttons. Clicking it does nothing yet: it's a plain button with no link, form
+  or script attached.
+
+  I rendered the page in Chrome from a temporary copy. The button lines up with
+  the tiles and uses the same fonts and rounded corners. Its near-black
+  background sets it apart from the browse buttons, and the colours swap over in
+  dark mode, though I only checked the light version.
+
+  The changes are in web/index.tt and web/winetracker.css. They aren't committed
+  or deployed, so run make in web/ to see the button on the site. That will
+  also put the search injection fix live.
+
+  When you connect it up: auth/login.css also has a .login-btn class, so its
+  styles would mix with these if both stylesheets are loaded. We should keep
+  just one set at that point.
+
+  Your uncommitted db/create.sql: I noticed some problems in the new drunk
+  table, which I haven't touched as you seem to have the file open:
+  - REFERNCES should be REFERENCES.
+  - There's a stray ; inside the brackets, after (collectionid).
+  - The table refers to collection, so it has to come after it in the file.
+  - drop.sql will need to drop drunk before collection.
+
+✻ Brewed for 21s · done 11:10
+
+❯ I have fixed those problem; commit and push                                   
+
+  Pushed to auth, ran 1 shell command (ctrl+o to expand)
+
+● I committed and pushed everything, but the drunk table still won't be created,
+  because the order is still wrong in both SQL files. The spelling and the
+  stray ; are fixed. I committed your versions as they were rather than change
+  them without asking.
+
+  - create.sql: drunk is created before collection, which it refers to.
+    PostgreSQL will report that collection doesn't exist and skip drunk, then
+    carry on with the other tables. Move the CREATE TABLE drunk block below
+    collection.
+  - drop.sql: drunk is dropped last. Once it exists, PostgreSQL will refuse to
+    drop collection while drunk refers to it, so redo.sh wouldn't rebuild
+    cleanly. Move drop table drunk; to the top.
+
+  drunk also has no GRANT SELECT ... TO PUBLIC line like the other tables have,
+  so the web pages may not be able to read it.
+
+  There are two commits, and this time I pushed only auth:
+  - 1be956e: Added drunk table
+  - c4d211a: Added login button to home page (no action yet)
+
+  I left out the untracked files: claude/, db/test.csv and the three .pm files
+  in auth/.
+
+  Do you want me to fix the order in create.sql and drop.sql, and add the
+  missing GRANT?
+
+✻ Sautéed for 14s · done 11:12
+
+※ recap: We're adding login to WineTracker; the login button (no action yet) and your new drunk table are committed and pushed to the auth branch. Next, tell me whether to fix the table order in create.sql and drop.sql and add the missing GRANT. (turn off recaps in /config)
+
+❯  fix the order in create.sql and drop.sql, and add the missing GRANT          
+
+● Bash(cd /disk1/home/amartin/git/WineTracker; git status --short db
+      python3 - <<'E'…)
+  ⎿  ?? db/test.csv
+     diff --git a/db/create.sql b/db/create.sql
+     index caccb99..027408d 100644
+     … +108 lines (ctrl+o to expand)
+  ⎿  Updated db/create.sql +8 -7
+      38     name     CHAR(30)
+      39  );
+      40 
+      41 -CREATE TABLE drunk (                                           
+      42 -   collectionid INT,                                           
+      43 -   bottles      INT,                                           
+      44 -   CONSTRAINT fk_drunk_collection FOREIGN KEY (collectionid)   
+      45 -              REFERENCES collection (collectionid)             
+      46 -);                                                             
+      47 -                                                               
+      41  CREATE TABLE collection (
+      42     collectionid INT PRIMARY KEY,
+      43     winenameid   INT,
+     ...
+      77                REFERENCES region (regionid)
+      78  );
+      79 
+      80 +CREATE TABLE drunk (                                           
+      81 +   collectionid INT,                                           
+      82 +   bottles      INT,                                           
+      83 +   CONSTRAINT fk_drunk_collection FOREIGN KEY (collectionid)   
+      84 +              REFERENCES collection (collectionid)             
+      85 +);                                                             
+      86 
+      87 +                                                               
+      88  -- -- Static definitions -- --
+      89 
+      90  -- Put a default value into each table
+     ...
+      117  GRANT SELECT ON region     TO PUBLIC;
+      118  GRANT SELECT ON vendor     TO PUBLIC;
+      119  GRANT SELECT ON collection TO PUBLIC;
+      120 +GRANT SELECT ON drunk      TO PUBLIC;                         
+  ⎿  Updated db/drop.sql +1 -1
+      1 +drop table drunk;                                               
+      2  drop table collection;
+      3  drop table sizes;
+      4  drop table locations;
+     ...
+       8  drop table winenames;
+       9  drop table producers;
+      10  drop table region;
+      10 -drop table drunk;                                              
+
+● Both files are fixed, and drunk is now created and dropped correctly. I
+  haven't committed this yet.
+
+  - create.sql: drunk now comes straight after collection, and I added GRANT 
+    SELECT ON drunk TO PUBLIC; with the other grants.
+  - drop.sql: drunk is now dropped first.
+
+  I ran both files on your PostgreSQL server in a temporary schema, inside a
+  transaction that I rolled back. All ten tables were created and dropped
+  without errors, and your real tables weren't touched.
+
+  Your live database doesn't have these changes yet. You can either run redo.sh,
+  which rebuilds everything from shed.csv, or add just the new table by running
+  the CREATE TABLE drunk and GRANT statements in psql. If you use redo.sh, the
+  first drop table drunk will give a harmless error if the table doesn't exist
+  yet.
+
+  Once drunk holds real data, be careful with redo.sh: it will delete those
+  records, and they aren't in shed.csv. It also renumbers collectionid from the
+  CSV order, so restoring a saved copy of drunk could link records to the wrong
+  wines if the CSV has changed.
+
+  Do you want me to commit this and push it to auth?
+
+✻ Sautéed for 12s · done 11:17
+
+❯ don't worry about redo.sh - this is purely for testing and reloading the      
+  database                                                                      
+
+● Understood, I'll leave redo.sh out of it.
+
+  The create.sql and drop.sql fixes are still uncommitted.
+
+  Shall I commit those two files and push them to auth?
+
+✻ Churned for 1s · done 11:18
+
+❯ yes                                                                           
+
+  Pushed to auth (ctrl+o to expand)
+● I committed the create.sql and drop.sql fixes as 17c4cee and pushed them to
+  origin/auth. Only those two files are in the commit, and no other branch was
+  pushed.
+
+  The same untracked files remain: claude/, db/test.csv and the three .pm files
+  in auth/.
+
+✻ Brewed for 6s · done 11:18
+
+❯ use psql to create the drunk table and grant public access                    
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The drunk table now exists in the live winetracker database, and PUBLIC can
+  read it. I used the exact statements from create.sql.
+
+  - Table: it's empty, with collectionid linked to collection.
+  - Access: you have full rights and everyone else has SELECT only.
+  - Existing data: collection still has its 297 rows.
+
+  When you come to record drunk bottles from the web pages, the web server's
+  database user will also need INSERT on drunk, plus UPDATE or DELETE if you
+  want to correct entries. I'd grant those to that user only, not to PUBLIC,
+  once the login is connected.
+
+✻ Churned for 4s · done 11:20
+
+❯ On the wine page (wine.tt), add a button under the 'In Stock' button called   
+  'Remove'. This button should run a Perl CGI script that:                      
+
+● Your message stops after "run a Perl CGI script that:", so I don't have the
+  list of what the script should do. I haven't changed anything yet. Could you
+  send the rest?
+
+  It would help if it covers these points:
+
+  - What gets recorded: does each click remove one bottle, or does the user
+    choose how many? Should it add a row to drunk, reduce bottles in collection,
+    or both? If it does both, "In stock" goes down directly. If it only adds to
+    drunk, the page has to subtract the drunk bottles to show what's left.
+  - Who can use it: should it require login? The login button doesn't do
+    anything yet, so without a check anyone who can reach the site could remove
+    bottles. I'd suggest connecting the login first, or at least not deploying
+    Remove until that's done.
+  - What happens afterwards: should it return to the same wine page with the new
+    count? And should it ask for confirmation first?
+
+  The script will also need write access to the database, which the web server's
+  user probably doesn't have at the moment. I can work out the exact GRANT once
+  I know which tables it changes.
+
+✻ Baked for 3s · done 11:23
+
+❯ (1) uses the 'collectionid' ('$wineid' in 'wine.tt') to increment the         
+  'bottles' value in the 'drunk' table. If the 'collectionid' is not present in 
+  the 'drunk' table, insert it as a new tuple first (2) Grant permission for    
+  the web user ('apache') to do inserts and updates on the 'drunk' table. (3)   
+  The button should not open a new page. (4) The display of the number of       
+  bottles (the 'In stock' value: $data{'Bottles'}) should be updated. (4)       
+  Wherever the number of bottles 'In stock' is displayed, this should be the    
+  number of bottles in the 'collection' table minus the number in the 'drunk'   
+  table.                                                                        
+
+● That's enough to build it. First I'll check the page layout and the database
+  role.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd /disk1/home/amartin/git/WineTracker
+      cat > web/remove.cgi <<'E'…)
+  ⎿   db/create.sql     |  3 +++
+      web/fulltable.sql |  3 ++-
+      web/region.sql    |  6 ++++--
+     … +36 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to /disk1/home/amartin/git/WineTracker
+  ⎿  Created web/remove.cgi +88
+       1 +#!/usr/bin/perl                                                
+       2 +# Records that one bottle of a wine has been removed, by adding
+         + one to its                                                    
+       3 +# 'bottles' value in the 'drunk' table. Called by the 'Remove' 
+         +button in wine.tt                                              
+       4 +#                                                              
+       5 +#    POST remove.cgi   id=<collectionid>                       
+       6 +#                                                              
+       7 +# Replies with plain text: the number of bottles left, or an er
+         +ror message                                                    
+       8 +# (with an HTTP error status).                                 
+       9 +use strict;                                                    
+      10 +use FindBin qw( $RealBin );                                    
+      11 +use lib $RealBin;                                              
+      12 +use CGI;                                                       
+      13 +use DBI;                                                       
+      14 +use config;                                                    
+      15 +                                                               
+      16 +my $cgi = new CGI;                                             
+      17 +                                                               
+      18 +# Only accept requests from our own page: links and forms can't
+         + send this header                                              
+      19 +if(($cgi->request_method() ne 'POST') ||                       
+      20 +   ($ENV{'HTTP_X_REQUESTED_WITH'} ne 'WineTracker'))           
+      21 +{                                                              
+      22 +    Reply('405 Method Not Allowed', 'Please use the Remove butt
+         +on');                                                          
+      23 +}                                                              
+      24 +                                                               
+      25 +my $wineid = $cgi->param('id');                                
+      26 +Reply('400 Bad Request', 'Bad wine ID') if($wineid !~ /^[0-9]{1
+         +,9}\z/);                                                       
+      27 +                                                               
+      28 +my $dbh = DBI->connect($config::dbsource, '', '',              
+      29 +                       {AutoCommit => 1, RaiseError => 1, Print
+         +Error => 0});                                                  
+      30 +                                                               
+      31 +my $left;                                                      
+      32 +my $ok = eval                                                  
+      33 +{                                                              
+      34 +    $dbh->begin_work;                                          
+      35 +    # One removal at a time, so two clicks can't both insert a 
+         +row or take the last bottle                                    
+      36 +    $dbh->do('LOCK TABLE drunk IN SHARE ROW EXCLUSIVE MODE');  
+      37 +                                                               
+      38 +    $left = BottlesLeft($dbh, $wineid);                        
+      39 +    if(defined($left) && ($left > 0))                          
+      40 +    {                                                          
+     … +48 lines (ctrl+o to expand)
+  ⎿  Updated web/wine.sql +2 -1
+       4     w.name AS wine,
+       5     c.vintage,
+       6     c.bracket,
+       7 -   c.bottles,                                                  
+       7 +   (c.bottles - COALESCE((SELECT SUM(d.bottles) FROM drunk d   
+       8 +                          WHERE d.collectionid = c.collectionid
+         +), 0)) AS bottles,                                             
+       9     x.name AS size,
+      10     c.price,
+      11     c.cprice,
+  ⎿  Updated web/region.sql +4 -2
+       3     w.name AS wine,
+       4     c.vintage,
+       5     p.name AS producer,
+       6 -   c.bottles,                                                  
+       6 +   (c.bottles - COALESCE((SELECT SUM(d.bottles) FROM drunk d   
+       7 +                          WHERE d.collectionid = c.collectionid
+         +), 0)) AS bottles,                                             
+       8     c.price,
+       9     c.drink,
+      10     t.name as type
+     ...
+      19     c.prodid     = p.prodid AND
+      20     c.regionid   = r.regionid AND
+      21     c.typeid     = t.typeid AND
+      21 -   c.bottles    > 0        AND                                 
+      22 +   (c.bottles - COALESCE((SELECT SUM(d.bottles) FROM drunk d   
+      23 +                          WHERE d.collectionid = c.collectionid
+         +), 0)) > 0 AND                                                 
+      24     r.name       = ?
+      25  ORDER BY
+      26     t.name, w.name, p.name, c.vintage, c.bracket
+  ⎿  Updated web/fulltable.sql +2 -1
+       4     w.name AS wine,
+       5     c.vintage,
+       6     c.bracket,
+       7 -   c.bottles,                                                  
+       7 +   (c.bottles - COALESCE((SELECT SUM(d.bottles) FROM drunk d   
+       8 +                          WHERE d.collectionid = c.collectionid
+         +), 0)) AS bottles,                                             
+       9     x.name AS size,
+      10     c.price,
+      11     c.cprice,
+  ⎿  Updated db/create.sql +3
+      118  GRANT SELECT ON vendor     TO PUBLIC;
+      119  GRANT SELECT ON collection TO PUBLIC;
+      120  GRANT SELECT ON drunk      TO PUBLIC;
+      121 +                                                              
+      122 +-- The web server records bottles being removed (remove.cgi)  
+      123 +GRANT INSERT, UPDATE ON drunk TO apache;                      
+  ⎿  … +2 files changed
+     web/wine.tt
+     web/wine.css
+
+● The server side works. Next I'll test a real click in Chrome, then remove the
+  temporary tables.
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● The wine page now has a "Remove" button under "In stock". Each click removes
+  one bottle and updates the number without leaving the page. It isn't committed
+  or deployed yet.
+
+  What I did
+  1. Recording: the new script, web/remove.cgi, adds 1 to bottles in drunk, or
+     inserts the wine with 1 if it isn't there yet.
+  2. Permission: apache can now insert and update on drunk in the live database.
+     I added the same GRANT to create.sql.
+  3. Button: it calls the script in the background and then shows the new "In
+     stock" figure. This is in wine.tt and wine.css.
+  4. Stock numbers: wine.sql, region.sql and fulltable.sql now show collection
+     minus drunk.
+
+  Choices I made
+  - At 0 bottles the button is disabled, and the script refuses to go below
+    zero.
+  - The region page already hid wines with no bottles, so it now also hides a
+    wine once its last bottle is removed. Search still lists them, as it did
+    before.
+
+  Testing: I used temporary copies of the two tables, now deleted, so your real
+  drunk table is still empty. A click in Chrome took a wine from 10 bottles to
+  9. Three simultaneous requests on a wine with 2 left removed only 2. I ran
+  this as you, not as apache, so try one click on the real site after deploying.
+
+  Before you deploy
+  - There is no login check. Anyone who can reach the site will be able to
+    remove bottles, and there's no undo button. If the site is reachable by
+    others, I'd connect the login first.
+  - Running make in web/ deploys this, along with the login button and the
+    search injection fix.
+
+  Shall I commit these changes and push them to auth?
+
+✻ Crunched for 1m 11s · done 11:34
+
+※ recap: We're adding login and bottle tracking to WineTracker, and the wine page's Remove button is built and tested but not committed or deployed. Next, tell me whether to commit it and push to the auth branch. (turn off recaps in /config)
+
+❯ yes                                                                           
+
+  Pushed to auth (ctrl+o to expand)
+
+● I committed the Remove button as a01031a and pushed it to origin/auth; no
+  other branch was pushed. The commit has the seven files for this feature,
+  including the new web/remove.cgi.
+
+  It isn't live until you run make in web/. After that, anyone who can reach the
+  site can remove bottles, because there's still no login check. When you try
+  your first click on the real site, it will record a bottle as removed. To undo
+  it, run this in psql with that wine's ID, which is the id= number in the page
+  address:
+
+  UPDATE drunk SET bottles = bottles - 1 WHERE collectionid = <id>;
+
+  The next step I'd suggest is connecting the login, so that only logged-in
+  users see the Remove button and remove.cgi refuses everyone else.
+
+✻ Brewed for 8s · done 11:40
