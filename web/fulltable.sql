@@ -4,7 +4,8 @@ SELECT
    w.name AS wine,
    c.vintage,
    c.bracket,
-   c.bottles,
+   (c.bottles - COALESCE((SELECT SUM(d.bottles) FROM drunk d
+                          WHERE d.collectionid = c.collectionid), 0)) AS bottles,
    x.name AS size,
    c.price,
    c.cprice,

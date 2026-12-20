@@ -118,3 +118,6 @@ GRANT SELECT ON region     TO PUBLIC;
 GRANT SELECT ON vendor     TO PUBLIC;
 GRANT SELECT ON collection TO PUBLIC;
 GRANT SELECT ON drunk      TO PUBLIC;
+
+-- The web server records bottles being removed (remove.cgi)
+GRANT INSERT, UPDATE ON drunk TO apache;

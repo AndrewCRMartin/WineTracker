@@ -40,6 +40,11 @@ a:focus-visible{outline:3px solid var(--rose);outline-offset:3px}
 .price s{opacity:.85;font-size:1.3rem}
 .price .save{margin-left:auto;background:rgba(0,0,0,.25);font-weight:600;padding:4px 14px;border-radius:999px;font-size:.95rem}
 .stockrow{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.stockrow{align-items:start}
+.remove{width:100%;min-height:48px;margin-top:12px;border:0;border-radius:16px;background:var(--ink);color:var(--bg);font:600 1.05rem Karla,sans-serif;cursor:pointer}
+.remove:disabled{opacity:.45;cursor:default}
+.remove:focus-visible{outline:3px solid var(--rose);outline-offset:3px}
+.remove-msg{color:var(--rose);font-weight:600;font-size:.95rem;margin-top:6px}
 .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 18px}
 .box .k{font-size:.82rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
 .box .v{font:700 1.3rem/1.25 Fraunces,Georgia,serif;margin-top:2px}
