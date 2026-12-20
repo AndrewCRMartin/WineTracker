@@ -1,3 +1,4 @@
+drop table drunk;
 drop table collection;
 drop table sizes;
 drop table locations;
@@ -7,4 +8,3 @@ drop table vendor;
 drop table winenames;
 drop table producers;
 drop table region;
-drop table drunk;

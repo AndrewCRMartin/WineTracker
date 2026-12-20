@@ -38,13 +38,6 @@ CREATE TABLE vendor (
    name     CHAR(30)
 );
 
-CREATE TABLE drunk (
-   collectionid INT,
-   bottles      INT,
-   CONSTRAINT fk_drunk_collection FOREIGN KEY (collectionid)
-              REFERENCES collection (collectionid)
-);
-
 CREATE TABLE collection (
    collectionid INT PRIMARY KEY,
    winenameid   INT,
@@ -84,6 +77,13 @@ CREATE TABLE collection (
               REFERENCES region (regionid)
 );
 
+CREATE TABLE drunk (
+   collectionid INT,
+   bottles      INT,
+   CONSTRAINT fk_drunk_collection FOREIGN KEY (collectionid)
+              REFERENCES collection (collectionid)
+);
+
 
 -- -- Static definitions -- --
 
@@ -117,3 +117,4 @@ GRANT SELECT ON sizes      TO PUBLIC;
 GRANT SELECT ON region     TO PUBLIC;
 GRANT SELECT ON vendor     TO PUBLIC;
 GRANT SELECT ON collection TO PUBLIC;
+GRANT SELECT ON drunk      TO PUBLIC;
