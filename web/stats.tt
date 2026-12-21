@@ -34,6 +34,11 @@ print <<__EOF;
     <a class="back" href="#" onclick="window.history.back();">Go back</a>
 </div>
 
+<h2>Value by type</h2>
+__EOF
+TableValueByTypeAndDuty();
+print <<__EOF;
+
 <h2>By region</h2>
 <div class="charts">
 __EOF
@@ -110,6 +115,57 @@ sub PieValueByStorage
     PrintPie('pie-value-storage', 'Value by storage', 'Bottles times price paid',
              FoldSlices($aRows, StorageOrder()), 'money',
              $nUnpriced ? "$nUnpriced bottles with no price are not counted." : '');
+}
+
+# Table: value (bottles x price) of each wine type, duty paid and in bond, with totals.
+# 'Duty paid' is everything not in bond: bottles at home and in tax-paid storage.
+sub TableValueByTypeAndDuty
+{
+    my @rows  = ('Duty paid', 'In bond');
+    my $aData = $::dbh->selectall_arrayref(qq{
+        SELECT TRIM(t.name), CASE WHEN s.statusid = 2 THEN 'In bond' ELSE 'Duty paid' END,
+               SUM(s.remaining * s.price)
+        FROM   $STOCK, types t
+        WHERE  s.typeid = t.typeid AND s.remaining > 0
+        GROUP  BY 1, 2}) || [];
+    my (%value, %typeTotal, %rowTotal, $grandTotal);
+    for my $d (@$aData)
+    {
+        my ($type, $row, $v) = ($d->[0] eq '' ? 'Unknown' : $d->[0], $d->[1], $d->[2] // 0);
+        $value{$row}{$type} += $v;
+        $typeTotal{$type}   += $v;
+        $rowTotal{$row}     += $v;
+        $grandTotal         += $v;
+    }
+    my @types = grep { exists $typeTotal{$_} } @{ TypeOrder() };
+    push @types, grep { my $t = $_; !grep { $_ eq $t } @types } sort keys %typeTotal;
+    my $nUnpriced = UnpricedBottles('1 = 1');
+
+    print qq{<figure class="box chart">\n},
+          qq{  <figcaption><span class="k">Bottles times price paid</span><span class="v">Value by type and duty</span></figcaption>\n},
+          qq{  <div class="table-scroll"><table class="values">\n},
+          qq{    <thead><tr><th scope="col"></th>};
+    for my $t (@types)
+    {
+        my $colour = TypeColour($t);
+        print qq{<th scope="col">}, ($colour ? qq{<i class="sw s-$colour"></i>} : ''), h($t), qq{</th>};
+    }
+    print qq{<th scope="col">Total</th></tr></thead>\n    <tbody>\n};
+    for my $r (@rows)
+    {
+        print qq{      <tr><th scope="row">$r</th>};
+        print qq{<td>}, Money($value{$r}{$_} // 0), qq{</td>} for @types;
+        print qq{<td>}, Money($rowTotal{$r} // 0), qq{</td></tr>\n};
+    }
+    print qq{    </tbody>\n    <tfoot>\n      <tr class="total"><th scope="row">Total</th>};
+    print qq{<td>}, Money($typeTotal{$_}), qq{</td>} for @types;
+    print qq{<td>}, Money($grandTotal // 0), qq{</td></tr>\n},
+          qq{      <tr class="grand"><th scope="row" colspan="}, scalar(@types) + 1, qq{">Grand total</th><td>},
+          Money($grandTotal // 0), qq{</td></tr>\n},
+          qq{    </tfoot>\n  </table></div>\n},
+          qq{  <p class="note">Duty paid means everything not in bond: at home and in tax-paid storage.},
+          ($nUnpriced ? " $nUnpriced bottles with no price are not counted." : ''), qq{</p>\n},
+          qq{</figure>\n};
 }
 
 # (7) Histogram: bottles stored at home, in price bands

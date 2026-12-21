@@ -55,12 +55,6 @@ change the colour scheme of the D3 charts - currently it is too vivid to go with
 - Sparkling - Pale yellow
 Remember not to let these colours be too garish.
 
-
-----------------------------------------------------------------------
-
-Todo
-====
-
 Add to the statistics page, a table of total values (number of bottles mutiplied by price) laid out as shown:
          | Red  | White | Dessert | ... (each of the wine types ...)
 ---------+------+-------+---------+----- 
@@ -72,6 +66,15 @@ TOTAL    | £    | £     | £       | ... ...
 GRAND TOTAL: £
 
 
+move the table to be the first thing on the page after the title. Also change 'Tax Paid' to 'Duty Paid'
+
+commit and push
+
+
+----------------------------------------------------------------------
+
+Todo
+====
 
 Provide an instruction document on how to install and configure the system.
 

@@ -142,4 +142,15 @@ h1 {
 .chart details table{margin-top:6px}
 .chart-tip{position:absolute;pointer-events:none;opacity:0;background:var(--ink);color:var(--bg);
   padding:6px 10px;border-radius:8px;font-size:.9rem;line-height:1.35;transition:opacity .1s;z-index:10}
+.table-scroll{overflow-x:auto}
+.values{width:100%;border-collapse:collapse;border:0;font-size:.95rem;font-variant-numeric:tabular-nums}
+.values th,.values td{padding:8px 10px;border:0;border-bottom:1px solid var(--line);background:none;text-align:right;white-space:nowrap}
+.values th:first-child{text-align:left;padding-left:0}
+.values td:last-child,.values th:last-child{padding-right:0}
+.values thead th{font-size:.82rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;border-bottom:2px solid var(--line)}
+.values tbody th{font-weight:600}
+.values td:last-child,.values thead th:last-child{font-weight:600}
+.values .total th,.values .total td{font-weight:700;border-top:2px solid var(--line)}
+.values .grand th,.values .grand td{font:700 1.25rem Fraunces,Georgia,serif;border-bottom:0;padding-top:12px}
+.values .grand th{text-align:right}
 @media (max-width:760px){.charts{grid-template-columns:1fr}}
