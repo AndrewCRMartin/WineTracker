@@ -45,6 +45,8 @@ a:focus-visible{outline:3px solid var(--rose);outline-offset:3px}
 .remove:disabled{opacity:.45;cursor:default}
 .remove:focus-visible{outline:3px solid var(--rose);outline-offset:3px}
 .remove-msg{color:var(--rose);font-weight:600;font-size:.95rem;margin-top:6px}
+.remove-note{color:var(--muted);font-size:.9rem;margin-top:6px}
+.remove-note:empty{display:none}
 .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 18px}
 .box .k{font-size:.82rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
 .box .v{font:700 1.3rem/1.25 Fraunces,Georgia,serif;margin-top:2px}

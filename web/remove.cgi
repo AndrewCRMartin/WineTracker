@@ -1,6 +1,7 @@
 #!/usr/bin/perl
 # Records that one bottle of a wine has been removed, by adding one to its
-# 'bottles' value in the 'drunk' table. Called by the 'Remove' button in wine.tt
+# 'bottles' value in the 'drunk' table. Called by the 'Remove' button in wine.tt.
+# Only wine at home ($config::homeStatus) can be removed, as only that can be drunk.
 #
 #    POST remove.cgi   id=<collectionid>
 #
@@ -34,14 +35,15 @@ my $dbh = DBI->connect($config::dbsource, '', '',
                        {AutoCommit => 1, RaiseError => 1, PrintError => 0});
 
 my $left;
+my $atHome;
 my $ok = eval
 {
     $dbh->begin_work;
     # One removal at a time, so two clicks can't both insert a row or take the last bottle
     $dbh->do('LOCK TABLE drunk IN SHARE ROW EXCLUSIVE MODE');
 
-    $left = BottlesLeft($dbh, $wineid);
-    if(defined($left) && ($left > 0))
+    ($left, $atHome) = BottlesLeft($dbh, $wineid);
+    if(defined($left) && $atHome && ($left > 0))
     {
         my $nRows = $dbh->do('UPDATE drunk SET bottles = COALESCE(bottles, 0) + 1 WHERE collectionid = ?',
                              undef, $wineid);
@@ -68,20 +70,24 @@ if(!$ok)
     Reply('500 Internal Server Error', 'Unable to update the database');
 }
 Reply('404 Not Found', 'Wine not found')    if(!defined($left));
+Reply('403 Forbidden', "Only wine that is $config::homeStatus can be removed") if(!$atHome);
 Reply('409 Conflict',  'No bottles left')   if($left < 0);
 Reply('200 OK', $left);
 
 
+# Returns the bottles left of a wine (undef if there is no such wine), and whether
+# it is at home
 sub BottlesLeft
 {
     my($dbh, $wineid) = @_;
-    my ($left) = $dbh->selectrow_array(<<__EOF, undef, $wineid);
+    my ($left, $atHome) = $dbh->selectrow_array(<<__EOF, undef, $config::homeStatus, $wineid);
 SELECT c.bottles - COALESCE((SELECT SUM(d.bottles) FROM drunk d
-                             WHERE d.collectionid = c.collectionid), 0)
-FROM   collection c
+                             WHERE d.collectionid = c.collectionid), 0),
+       COALESCE(TRIM(s.name) = ?, FALSE)
+FROM   collection c LEFT JOIN status s ON s.statusid = c.statusid
 WHERE  c.collectionid = ?
 __EOF
-    return($left);
+    return($left, $atHome);
 }
 
 sub Reply

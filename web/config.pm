@@ -3,6 +3,10 @@ $config::dbname = "winetracker";
 $config::dbhost = "db";
 $config::dbsource = "dbi:Pg:dbname=$dbname;host=$dbhost";
 
+# Name in the status table for wine at home. Only wine at home can be drunk, so
+# only it can be removed with the 'Remove a bottle' button (wine.tt, remove.cgi).
+$config::homeStatus = 'At home';
+
 # ---- Login settings (used by Auth.pm) ----------------------------------------------
 # How many days a login lasts
 $config::loginDays = 365;
