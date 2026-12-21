@@ -1,55 +1,102 @@
 /**
  * \file   main.c
- * \brief  winemanager: a GTK program for adding wines to the
- *         winetracker database.
+ * \brief  winemanager: a GTK program for managing the winetracker
+ *         database.
  *
- * Usage: winemanager [-d "dbname=winetracker host=db"]
+ * Usage: winemanager [-d "dbname=winetracker host=db"] [-c FILE]
  *
  * The database connection is taken from -d, or else the WINETRACKER_DB
- * environment variable, or else DB_DEFAULT_CONNINFO (db.h). The forms
- * shown are listed in forms.c.
+ * environment variable, or else DB_DEFAULT_CONNINFO (db.h). Settings
+ * (duty and VAT rates and so on) come from -c, or else
+ * ~/.config/winemanager.conf, or else are built in (winemanager.conf).
+ * Each task has its own tab; the tabs are listed in gPages below.
  */
 
 #include <stdlib.h>
 #include <gtk/gtk.h>
 #include "db.h"
 #include "form.h"
+#include "withdraw.h"
+#include "config.h"
 
 /** Window title. */
 #define WINDOW_TITLE "Wine Tracker: manage the database"
 
+/** Command-line options. */
+typedef struct
+{
+    char *conninfo;   /**< Database connection string            */
+    char *config;     /**< Settings file, or NULL for the default */
+} Options;
+
+/**
+ * \brief  Builds the contents of one tab.
+ * \param[in] conn    Database connection
+ * \param[in] config  Settings
+ * \return  The tab's contents
+ */
+typedef GtkWidget *(*PageBuilder)(PGconn *conn, const Config *config);
+
+/** A tab of the main window. */
+typedef struct
+{
+    const char  *title;   /**< Tab title             */
+    PageBuilder  build;   /**< Builds its contents   */
+} Page;
+
+/**
+ * \brief  Builds the Add wine tab: the form for gWineForm (forms.c).
+ * \param[in] conn    Database connection
+ * \param[in] config  Settings (unused)
+ * \return  The tab's contents
+ */
+static GtkWidget *AddWinePage(PGconn *conn, const Config *config)
+{
+    (void)config;
+    return(FormNew(&gWineForm, conn));
+}
+
+/** The tabs, in order. To add a task, write a PageBuilder and add it. */
+static const Page gPages[] =
+{
+    { "Add wine",      AddWinePage },
+    { "Withdraw Wine", WithdrawNew },
+};
+
 /**
  * \brief  Starts GTK and reads the command line.
- * \param[in,out] argc  Argument count
- * \param[in,out] argv  Arguments
- * \return  The database connection string to use, or NULL if the
- *          command line was wrong (the reason has been printed)
+ * \param[in,out] argc     Argument count
+ * \param[in,out] argv     Arguments
+ * \param[out]    options  The options; conninfo is always set
+ * \return  FALSE if the command line was wrong (the reason has been
+ *          printed)
  */
-static char *ParseOptions(int *argc, char ***argv)
+static gboolean ParseOptions(int *argc, char ***argv, Options *options)
 {
-    char         *conninfo = NULL;
-    GError       *error    = NULL;
-    GOptionEntry  options[] =
+    GError       *error     = NULL;
+    GOptionEntry  entries[] =
     {
-        { "database", 'd', 0, G_OPTION_ARG_STRING, &conninfo,
+        { "database", 'd', 0, G_OPTION_ARG_STRING, &options->conninfo,
           "Database connection, default \"" DB_DEFAULT_CONNINFO "\"",
           "CONNINFO" },
+        { "config", 'c', 0, G_OPTION_ARG_FILENAME, &options->config,
+          "Settings file, default ~/.config/winemanager.conf", "FILE" },
         { NULL, 0, 0, 0, NULL, NULL, NULL }
     };
 
-    if(!gtk_init_with_args(argc, argv, "- add wines to winetracker",
-                           options, NULL, &error))
+    if(!gtk_init_with_args(argc, argv, "- manage the winetracker database",
+                           entries, NULL, &error))
     {
         g_printerr("%s\n", error ? error->message : "Cannot start GTK");
         g_clear_error(&error);
-        return(NULL);
+        return(FALSE);
     }
 
-    if(conninfo == NULL)
-        conninfo = g_strdup(g_getenv("WINETRACKER_DB"));
-    if(conninfo == NULL)
-        conninfo = g_strdup(DB_DEFAULT_CONNINFO);
-    return(conninfo);
+    if(options->conninfo == NULL)
+        options->conninfo = g_strdup(g_getenv("WINETRACKER_DB"));
+    if(options->conninfo == NULL)
+        options->conninfo = g_strdup(DB_DEFAULT_CONNINFO);
+    return(TRUE);
 }
 
 /**
@@ -68,62 +115,69 @@ static void ShowError(const char *text)
 }
 
 /**
- * \brief  Builds the main window, with a tab for each form in gForms
- *         (the tabs are hidden when there is only one form).
- * \param[in] conn  Database connection
+ * \brief  Builds the main window, with a tab for each page in gPages
+ *         (the tabs are hidden when there is only one).
+ * \param[in] conn    Database connection
+ * \param[in] config  Settings
  * \return  The window
  */
-static GtkWidget *BuildWindow(PGconn *conn)
+static GtkWidget *BuildWindow(PGconn *conn, const Config *config)
 {
+    const int  nPages   = G_N_ELEMENTS(gPages);
     GtkWidget *window   = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     GtkWidget *notebook = gtk_notebook_new();
     int        i;
 
     gtk_window_set_title(GTK_WINDOW(window), WINDOW_TITLE);
-    gtk_window_set_default_size(GTK_WINDOW(window), 640, -1);
+    gtk_window_set_default_size(GTK_WINDOW(window), 900, -1);
     g_signal_connect(window, "destroy", G_CALLBACK(gtk_main_quit), NULL);
 
-    for(i = 0; i < gNForms; i++)
+    for(i = 0; i < nPages; i++)
     {
         gtk_notebook_append_page(GTK_NOTEBOOK(notebook),
-                                 FormNew(gForms[i], conn),
-                                 gtk_label_new(gForms[i]->title));
+                                 gPages[i].build(conn, config),
+                                 gtk_label_new(gPages[i].title));
     }
-    gtk_notebook_set_show_tabs(GTK_NOTEBOOK(notebook), gNForms > 1);
-    gtk_notebook_set_show_border(GTK_NOTEBOOK(notebook), gNForms > 1);
+    gtk_notebook_set_show_tabs(GTK_NOTEBOOK(notebook), nPages > 1);
+    gtk_notebook_set_show_border(GTK_NOTEBOOK(notebook), FALSE);
 
     gtk_container_add(GTK_CONTAINER(window), notebook);
     return(window);
 }
 
 /**
- * \brief  Main program: connects to the database and shows the forms.
+ * \brief  Main program: reads the settings, connects to the database
+ *         and shows the tabs.
  * \param[in] argc  Argument count
  * \param[in] argv  Arguments
- * \return  0 on success, 1 if the database could not be reached
+ * \return  0 on success, 1 if the settings or database are not usable
  */
 int main(int argc, char **argv)
 {
-    char    *conninfo = ParseOptions(&argc, &argv);
-    GString *error    = g_string_new(NULL);
-    PGconn  *conn     = NULL;
+    Options  options = { NULL, NULL };
+    GString *error   = g_string_new(NULL);
+    Config  *config  = NULL;
+    PGconn  *conn    = NULL;
 
-    if(conninfo == NULL)
+    if(!ParseOptions(&argc, &argv, &options))
         return(1);
 
-    conn = DbConnect(conninfo, error);
-    if(conn == NULL)
+    if(((config = ConfigLoad(options.config, error)) == NULL) ||
+       ((conn = DbConnect(options.conninfo, error)) == NULL))
     {
         g_printerr("%s\n", error->str);
         ShowError(error->str);
+        ConfigFree(config);
         return(1);
     }
 
-    gtk_widget_show_all(BuildWindow(conn));
+    gtk_widget_show_all(BuildWindow(conn, config));
     gtk_main();
 
     PQfinish(conn);
+    ConfigFree(config);
     g_string_free(error, TRUE);
-    g_free(conninfo);
+    g_free(options.conninfo);
+    g_free(options.config);
     return(0);
 }

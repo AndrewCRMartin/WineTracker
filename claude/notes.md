@@ -89,6 +89,10 @@ The form is saying that 'Producer' must be filled in, but this is empty for many
 
 Make the current form a tab called 'Add wine' and add another tab called 'Withdraw Wine' that allows the user to find a wine currently in bonded or other storage and move it to 'at home' status. If the wine is moved out of bonded storage, add duty and VAT at the current rates to the price (using an average duty rate for wines at 13-15% alcohol). 
 
+Add a 'Config' tab to the 'winemanager' that allows the average duty rate (and other parameters) to be updated in the config file without having to edit it manually.
+
+Improve the handling of data entered into the boxes when it matches data that are already in the database. Currently it checks the first letter and gives a list of matching wines, but as soon as a second letter is typed, no wines are listed.
+
 
 ----------------------------------------------------------------------
 
@@ -100,7 +104,6 @@ claude --resume 3444249d-74e7-41c8-a495-fdf61f0fd8ca
 
 
 
-Add AJAX handling to the GTK page such that starting to type some data into a box (e.g. the name of a wine) will query the database table and look for matching entries giving those as options.
 
 
 

@@ -11,6 +11,7 @@
 #include <string.h>
 #include "form.h"
 #include "db.h"
+#include "message.h"
 
 /** Widest a text box is drawn, in characters. */
 #define FORM_MAX_WIDTH_CHARS 50
@@ -20,14 +21,6 @@
 
 /** Screen height assumed if the real one cannot be found. */
 #define FORM_FALLBACK_SCREEN_HEIGHT 768
-
-/** Kinds of message shown under the fields. */
-typedef enum
-{
-    MESSAGE_PLAIN,    /**< Information                       */
-    MESSAGE_SUCCESS,  /**< The wine was added                */
-    MESSAGE_ERROR     /**< Something needs putting right     */
-} MessageKind;
 
 /** Everything one form on screen needs to remember. */
 typedef struct
@@ -64,29 +57,6 @@ static void FormFree(gpointer data)
 static GtkEntry *FieldEntry(Form *form, int index)
 {
     return(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(form->combos[index]))));
-}
-
-/**
- * \brief  Shows a message under the fields.
- * \param[in] form  The form
- * \param[in] kind  What sort of message it is
- * \param[in] text  The message (plain text), or "" to clear it
- */
-static void ShowMessage(Form *form, MessageKind kind, const char *text)
-{
-    static const char *colours[] = { NULL, "#2e7d32", "#c62828" };
-    static const char *marks[]   = { "", "\u2714 ", "\u2716 " };
-    char *markup = NULL;
-
-    if((kind == MESSAGE_PLAIN) || (*text == '\0'))
-        markup = g_markup_printf_escaped("%s", text);
-    else
-        markup = g_markup_printf_escaped("<span foreground=\"%s\" "
-                                         "weight=\"bold\">%s%s</span>",
-                                         colours[kind], marks[kind], text);
-
-    gtk_label_set_markup(GTK_LABEL(form->message), markup);
-    g_free(markup);
 }
 
 /**
@@ -139,7 +109,7 @@ static gboolean FillAllLists(Form *form)
         ok = FillList(form, i, error);
 
     if(!ok)
-        ShowMessage(form, MESSAGE_ERROR, error->str);
+        MessageShow(form->message, MESSAGE_ERROR, error->str);
     g_string_free(error, TRUE);
     return(ok);
 }
@@ -161,7 +131,7 @@ static void OnFieldChanged(GtkEditable *editable, gpointer data)
 
     form->added = FALSE;
     gtk_widget_set_sensitive(form->submit, TRUE);
-    ShowMessage(form, MESSAGE_PLAIN,
+    MessageShow(form->message, MESSAGE_PLAIN,
                 "Changed since it was added: Submit adds it as "
                 "another wine.");
 }
@@ -307,13 +277,13 @@ static void OnSubmit(GtkButton *button, gpointer data)
         FillAllLists(form);
         form->added = TRUE;
         gtk_widget_set_sensitive(form->submit, FALSE);
-        ShowMessage(form, MESSAGE_SUCCESS, text);
+        MessageShow(form->message, MESSAGE_SUCCESS, text);
         g_free(text);
         g_free(what);
     }
     else
     {
-        ShowMessage(form, MESSAGE_ERROR, error->str);
+        MessageShow(form->message, MESSAGE_ERROR, error->str);
         if(badField >= 0)
             gtk_widget_grab_focus(GTK_WIDGET(FieldEntry(form, badField)));
     }
@@ -341,7 +311,7 @@ static void OnClear(GtkButton *button, gpointer data)
 
     form->added = FALSE;
     gtk_widget_set_sensitive(form->submit, TRUE);
-    ShowMessage(form, MESSAGE_PLAIN, "");
+    MessageShow(form->message, MESSAGE_PLAIN, "");
     gtk_widget_grab_focus(GTK_WIDGET(FieldEntry(form, 0)));
 }
 
@@ -355,11 +325,7 @@ static GtkWidget *BuildButtonRow(Form *form)
     GtkWidget *box   = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
     GtkWidget *clear = gtk_button_new_with_mnemonic("_Clear");
 
-    form->message = gtk_label_new(NULL);
-    gtk_label_set_xalign(GTK_LABEL(form->message), 0.0);
-    gtk_label_set_line_wrap(GTK_LABEL(form->message), TRUE);
-    gtk_label_set_selectable(GTK_LABEL(form->message), TRUE);
-    gtk_widget_set_can_focus(form->message, FALSE);
+    form->message = MessageNew();
 
     form->submit = gtk_button_new_with_mnemonic("_Submit");
     gtk_style_context_add_class(gtk_widget_get_style_context(form->submit),
@@ -405,8 +371,8 @@ static void SizeFieldArea(GtkWidget *scroll, GtkWidget *grid)
 }
 
 /**
- * \brief  Builds the form for a FormSpec: a heading, a row for each
- *         field, and the message line and buttons.
+ * \brief  Builds the form for a FormSpec: a row for each field, and
+ *         the message line and buttons.
  * \param[in] spec  What the form holds
  * \param[in] conn  Database connection
  * \return  A widget holding the whole form
@@ -416,19 +382,12 @@ GtkWidget *FormNew(const FormSpec *spec, PGconn *conn)
     Form      *form    = g_new0(Form, 1);
     GtkWidget *box     = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
     GtkWidget *scroll  = gtk_scrolled_window_new(NULL, NULL);
-    char      *heading = g_markup_printf_escaped("<big><b>%s</b></big>",
-                                                 spec->title);
-    GtkWidget *title   = gtk_label_new(NULL);
     GtkWidget *grid    = NULL;
 
     form->spec   = spec;
     form->conn   = conn;
     form->combos = g_new0(GtkWidget *, spec->nFields);
     g_object_set_data_full(G_OBJECT(box), "form", form, FormFree);
-
-    gtk_label_set_markup(GTK_LABEL(title), heading);
-    gtk_label_set_xalign(GTK_LABEL(title), 0.0);
-    g_free(heading);
 
     /* Scroll the fields only if the window is too short for them */
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
@@ -438,7 +397,6 @@ GtkWidget *FormNew(const FormSpec *spec, PGconn *conn)
     gtk_widget_set_vexpand(scroll, TRUE);
 
     gtk_container_set_border_width(GTK_CONTAINER(box), 18);
-    gtk_box_pack_start(GTK_BOX(box), title, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(box), BuildButtonRow(form), FALSE, FALSE, 0);
 

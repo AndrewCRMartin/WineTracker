@@ -20,20 +20,13 @@
  *      ConvertInteger as the converter (it stores the ID).
  *
  * To add a form for another table, write a Field array and a FormSpec
- * like the ones below and add it to gForms: each form gets its own tab.
+ * like the ones below, and give it a tab in the gPages list in main.c.
  *
  * Table and column names here are put straight into SQL, so they must
  * be plain names; what the user types is always passed as a parameter.
  */
 
 #include "fields.h"
-
-/** Shows a vintage as it was typed: 0 is NV, and -2010 is [2010],
-    an NV wine bought in 2010. */
-#define SHOW_VINTAGE                                                    \
-    "CASE WHEN vintage = 0 THEN 'NV' "                                  \
-    "WHEN vintage < 0 THEN '[' || CAST(-vintage AS TEXT) || ']' "       \
-    "ELSE CAST(vintage AS TEXT) END"
 
 /** Lookup field: label, collection column, table, key, required, hint */
 #define LOOKUP(label, column, table, key, required, hint)               \
@@ -84,9 +77,9 @@ static const Field gWineFields[] =
 };
 
 /** The form for adding a wine to the collection. */
-static const FormSpec gWineForm =
+const FormSpec gWineForm =
 {
-    "Add a wine",
+    "Add wine",
     "collection",
     "collectionid",
     "wine",
@@ -94,9 +87,3 @@ static const FormSpec gWineForm =
     gWineFields,
     G_N_ELEMENTS(gWineFields)
 };
-
-/** Every form, one tab each. */
-const FormSpec *gForms[] = { &gWineForm };
-
-/** The number of forms in gForms. */
-const int gNForms = G_N_ELEMENTS(gForms);

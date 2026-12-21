@@ -13,6 +13,17 @@
 /** Connection used when neither -d nor WINETRACKER_DB says otherwise. */
 #define DB_DEFAULT_CONNINFO "dbname=winetracker host=db"
 
+/* General helpers, also used by move.c */
+PGresult  *DbRunQuery(PGconn *conn, const char *sql, int nParams,
+                      const char * const *params, GString *error);
+gboolean   DbRunCommand(PGconn *conn, const char *sql, GString *error);
+char      *DbQueryValue(PGconn *conn, const char *sql, int nParams,
+                        const char * const *params, GString *error);
+gboolean   DbLockTable(PGconn *conn, const char *table, GString *error);
+char      *DbNextKey(PGconn *conn, const char *table, const char *key,
+                     GString *error);
+
+/* Connecting, and adding rows from a form */
 PGconn    *DbConnect(const char *conninfo, GString *error);
 gboolean   DbCheckConnection(PGconn *conn, GString *error);
 GPtrArray *DbListValues(PGconn *conn, const FormSpec *form,

@@ -25,8 +25,8 @@
  * \param[out] error    Set to the database's message if it failed
  * \return  The result, or NULL if it failed; free it with PQclear()
  */
-static PGresult *RunQuery(PGconn *conn, const char *sql, int nParams,
-                          const char * const *params, GString *error)
+PGresult *DbRunQuery(PGconn *conn, const char *sql, int nParams,
+                     const char * const *params, GString *error)
 {
     PGresult *result = PQexecParams(conn, sql, nParams, NULL, params,
                                     NULL, NULL, 0);
@@ -52,9 +52,9 @@ static PGresult *RunQuery(PGconn *conn, const char *sql, int nParams,
  * \param[out] error  Set to the database's message if it failed
  * \return  TRUE if it worked
  */
-static gboolean RunCommand(PGconn *conn, const char *sql, GString *error)
+gboolean DbRunCommand(PGconn *conn, const char *sql, GString *error)
 {
-    PGresult *result = RunQuery(conn, sql, 0, NULL, error);
+    PGresult *result = DbRunQuery(conn, sql, 0, NULL, error);
 
     if(result == NULL)
         return(FALSE);
@@ -72,10 +72,10 @@ static gboolean RunCommand(PGconn *conn, const char *sql, GString *error)
  * \return  The value (free it with g_free()), or NULL if the query
  *          failed or found no rows (error is empty if no rows)
  */
-static char *QueryValue(PGconn *conn, const char *sql, int nParams,
-                        const char * const *params, GString *error)
+char *DbQueryValue(PGconn *conn, const char *sql, int nParams,
+                   const char * const *params, GString *error)
 {
-    PGresult *result = RunQuery(conn, sql, nParams, params, error);
+    PGresult *result = DbRunQuery(conn, sql, nParams, params, error);
     char     *value  = NULL;
 
     if(result == NULL)
@@ -98,11 +98,11 @@ static char *QueryValue(PGconn *conn, const char *sql, int nParams,
  * \param[out] error  Set to the database's message if it failed
  * \return  TRUE if the table is locked
  */
-static gboolean LockTable(PGconn *conn, const char *table, GString *error)
+gboolean DbLockTable(PGconn *conn, const char *table, GString *error)
 {
     char    *sql = g_strdup_printf("LOCK TABLE %s IN SHARE ROW "
                                    "EXCLUSIVE MODE", table);
-    gboolean ok  = RunCommand(conn, sql, error);
+    gboolean ok  = DbRunCommand(conn, sql, error);
 
     g_free(sql);
     return(ok);
@@ -119,18 +119,18 @@ static gboolean LockTable(PGconn *conn, const char *table, GString *error)
  * \param[out] error  Set to the database's message if it failed
  * \return  The new key as text (free it with g_free()), or NULL
  */
-static char *NextKey(PGconn *conn, const char *table, const char *key,
-                     GString *error)
+char *DbNextKey(PGconn *conn, const char *table, const char *key,
+                GString *error)
 {
     char *sql   = NULL;
     char *value = NULL;
 
-    if(!LockTable(conn, table, error))
+    if(!DbLockTable(conn, table, error))
         return(NULL);
 
     sql   = g_strdup_printf("SELECT COALESCE(MAX(%s), 0) + 1 FROM %s",
                             key, table);
-    value = QueryValue(conn, sql, 0, NULL, error);
+    value = DbQueryValue(conn, sql, 0, NULL, error);
     g_free(sql);
     return(value);
 }
@@ -210,7 +210,7 @@ GPtrArray *DbListValues(PGconn *conn, const FormSpec *form,
     sql  = g_strdup_printf("SELECT v FROM (SELECT %s AS v, %s AS k "
                            "FROM %s) x WHERE v <> '' GROUP BY v "
                            "ORDER BY MIN(k)", show, column, table);
-    result = RunQuery(conn, sql, 0, NULL, error);
+    result = DbRunQuery(conn, sql, 0, NULL, error);
     g_free(show);
     g_free(sql);
     if(result == NULL)
@@ -240,7 +240,7 @@ int DbTextLength(PGconn *conn, const FormSpec *form, const Field *field)
 
     params[0] = field->table ? field->table : form->table;
     params[1] = field->table ? field->name  : field->column;
-    length = QueryValue(conn,
+    length = DbQueryValue(conn,
                         "SELECT character_maximum_length "
                         "FROM information_schema.columns "
                         "WHERE table_name = $1 AND column_name = $2 "
@@ -276,26 +276,26 @@ static char *FindOrAddName(PGconn *conn, const Field *field,
     PGresult   *result = NULL;
 
     /* Find it (the lock stops another copy adding it meanwhile) */
-    if(!LockTable(conn, field->table, error))
+    if(!DbLockTable(conn, field->table, error))
         return(NULL);
     sql = g_strdup_printf("SELECT %s FROM %s WHERE LOWER(TRIM(%s)) = "
                           "LOWER($1) ORDER BY %s LIMIT 1", field->key,
                           field->table, field->name, field->key);
     params[0] = text;
-    key = QueryValue(conn, sql, 1, params, error);
+    key = DbQueryValue(conn, sql, 1, params, error);
     g_free(sql);
     if((key != NULL) || (error->len != 0))
         return(key);
 
     /* Not there, so add it */
-    key = NextKey(conn, field->table, field->key, error);
+    key = DbNextKey(conn, field->table, field->key, error);
     if(key == NULL)
         return(NULL);
     sql = g_strdup_printf("INSERT INTO %s (%s, %s) VALUES ($1, $2)",
                           field->table, field->key, field->name);
     params[0] = key;
     params[1] = text;
-    result    = RunQuery(conn, sql, 2, params, error);
+    result    = DbRunQuery(conn, sql, 2, params, error);
     g_free(sql);
     if(result == NULL)
     {
@@ -379,7 +379,7 @@ static gboolean InsertRow(PGconn *conn, const FormSpec *form,
 {
     GString  *sql    = g_string_new(NULL);
     GString  *places = g_string_new(NULL);
-    char     *key    = NextKey(conn, form->table, form->key, error);
+    char     *key    = DbNextKey(conn, form->table, form->key, error);
     PGresult *result = NULL;
     guint     i;
 
@@ -402,7 +402,7 @@ static gboolean InsertRow(PGconn *conn, const FormSpec *form,
     }
     g_string_append_printf(sql, ") VALUES (%s)", places->str);
 
-    result = RunQuery(conn, sql->str, (int)columns->values->len,
+    result = DbRunQuery(conn, sql->str, (int)columns->values->len,
                       (const char * const *)columns->values->pdata, error);
     if(result != NULL)
     {
@@ -435,16 +435,16 @@ gboolean DbAddRow(PGconn *conn, const FormSpec *form,
 
     *badField = -1;
     g_string_truncate(error, 0);
-    if(DbCheckConnection(conn, error) && RunCommand(conn, "BEGIN", error))
+    if(DbCheckConnection(conn, error) && DbRunCommand(conn, "BEGIN", error))
     {
         ok = BuildColumns(conn, form, texts, columns, badField, error) &&
              InsertRow(conn, form, columns, newKey, error) &&
-             RunCommand(conn, "COMMIT", error);
+             DbRunCommand(conn, "COMMIT", error);
 
         if(!ok)
         {
             GString *ignored = g_string_new(NULL);
-            RunCommand(conn, "ROLLBACK", ignored);
+            DbRunCommand(conn, "ROLLBACK", ignored);
             g_string_free(ignored, TRUE);
         }
     }

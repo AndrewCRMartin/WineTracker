@@ -58,7 +58,7 @@ struct Field
 /** A form: a set of fields that together make one row of a table. */
 typedef struct
 {
-    const char  *title;    /**< Tab title and heading                  */
+    const char  *title;    /**< Title of the form's tab                */
     const char  *table;    /**< Table a new row is added to            */
     const char  *key;      /**< Its integer primary key                */
     const char  *noun;     /**< What one row is, e.g. "wine"           */
@@ -68,9 +68,15 @@ typedef struct
     int          nFields;  /**< How many fields there are              */
 } FormSpec;
 
-/* The forms the program shows (forms.c) */
-extern const FormSpec *gForms[];
-extern const int       gNForms;
+/** SQL showing a stored vintage as it is typed: 0 is NV, and -2010 is
+    [2010], an NV wine bought in 2010. */
+#define SHOW_VINTAGE                                                    \
+    "CASE WHEN vintage = 0 THEN 'NV' "                                  \
+    "WHEN vintage < 0 THEN '[' || CAST(-vintage AS TEXT) || ']' "       \
+    "ELSE CAST(vintage AS TEXT) END"
+
+/* The form for adding a wine (forms.c) */
+extern const FormSpec gWineForm;
 
 /* Column lists (convert.c) */
 ColumnList *ColumnListNew(void);
