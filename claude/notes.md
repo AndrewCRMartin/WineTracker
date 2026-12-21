@@ -76,6 +76,9 @@ commit and push
 Todo
 ====
 
+Restart with
+claude --resume 3444249d-74e7-41c8-a495-fdf61f0fd8ca
+
 Provide an instruction document on how to install and configure the system.
 
 ----------------------------------------------------------------------
