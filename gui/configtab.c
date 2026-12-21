@@ -4,13 +4,15 @@
  *         without editing it by hand.
  *
  * The tab shows the duty and VAT rates, the litres in each bottle size
- * in the sizes table, and which statuses mean "at home" and "in bond".
+ * in the sizes table, which statuses mean "at home" and "in bond", and
+ * the default values filled in on the Add wine form.
  * Save writes them to the settings file (keeping its comments) and
  * they are used straight away; Revert puts back the saved values.
  */
 
 #include "configtab.h"
 #include "db.h"
+#include "fields.h"
 #include "message.h"
 
 /** Bottle size used in the worked example. */
@@ -36,6 +38,8 @@ typedef struct
     GtkWidget *vat;      /**< VAT, percent                           */
     GtkWidget *example;  /**< Worked example of the duty             */
     GPtrArray *sizes;    /**< SizeRows                               */
+    GPtrArray *defaults; /**< Default value boxes, one per field of
+                              gWineForm, in field order             */
     GtkWidget *home;     /**< Status meaning "at home"               */
     GtkWidget *bond;     /**< Status meaning "in bond"               */
     GtkWidget *where;    /**< Says which file is used                */
@@ -63,6 +67,7 @@ static void ConfigTabFree(gpointer data)
     ConfigTab *tab = data;
 
     g_ptr_array_unref(tab->sizes);
+    g_ptr_array_unref(tab->defaults);
     g_free(tab);
 }
 
@@ -263,6 +268,75 @@ static GtkWidget *BuildSizesSection(ConfigTab *tab)
 }
 
 /**
+ * \brief  Makes the box for a field's default value: a pull-down of the
+ *         values already in the database, plus a text box.
+ * \param[in] tab    The tab
+ * \param[in] field  The field on the Add wine form
+ * \return  The combo box
+ */
+static GtkWidget *DefaultBox(ConfigTab *tab, const Field *field)
+{
+    GtkWidget *combo  = gtk_combo_box_text_new_with_entry();
+    GString   *error  = g_string_new(NULL);
+    GPtrArray *values = DbListValues(tab->conn, &gWineForm, field, error);
+    guint      i;
+
+    for(i = 0; (values != NULL) && (i < values->len); i++)
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo),
+                                       values->pdata[i]);
+    gtk_widget_set_tooltip_text(combo, field->hint);
+
+    if(values != NULL)
+        g_ptr_array_unref(values);
+    g_string_free(error, TRUE);
+    return(combo);
+}
+
+/**
+ * \brief  Makes the section of default values for the Add wine form:
+ *         a box for each field, empty for no default.
+ * \param[in] tab  The tab
+ * \return  The section
+ */
+static GtkWidget *BuildDefaultsSection(ConfigTab *tab)
+{
+    GtkWidget *grid = gtk_grid_new();
+    GtkWidget *note = gtk_label_new("Filled in on the Add wine form when "
+                                    "winemanager starts and when Reset is "
+                                    "pressed. Leave a box empty for no "
+                                    "default.");
+    int        i;
+
+    gtk_label_set_xalign(GTK_LABEL(note), 0.0);
+    gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(note),
+                                GTK_STYLE_CLASS_DIM_LABEL);
+    gtk_grid_attach(GTK_GRID(grid), note, 0, 0, 3, 1);
+
+    for(i = 0; i < gWineForm.nFields; i++)
+    {
+        GtkWidget *combo = DefaultBox(tab, &gWineForm.fields[i]);
+
+        g_ptr_array_add(tab->defaults, combo);
+        AddRow(grid, i + 1, gWineForm.fields[i].label, combo, NULL);
+        gtk_widget_set_halign(combo, GTK_ALIGN_FILL);
+        gtk_widget_set_hexpand(combo, TRUE);
+    }
+    return(Section("Defaults for Add wine", grid));
+}
+
+/**
+ * \brief  Gets the text box inside a default value's combo box.
+ * \param[in] tab    The tab
+ * \param[in] index  Which field
+ * \return  The text box
+ */
+static GtkEntry *DefaultEntry(ConfigTab *tab, int index)
+{
+    return(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(tab->defaults->pdata[index]))));
+}
+
+/**
  * \brief  Makes a pull-down of the names in the status table.
  * \param[in] names  The status names, or NULL if they could not be read
  * \return  The combo box
@@ -339,6 +413,13 @@ static void ShowValues(ConfigTab *tab)
     }
     ChooseStatus(tab->home, c->homeStatus);
     ChooseStatus(tab->bond, c->bondStatus);
+    for(i = 0; i < tab->defaults->len; i++)
+    {
+        char *value = ConfigDefault(c, gWineForm.title,
+                                    gWineForm.fields[i].label);
+        gtk_entry_set_text(DefaultEntry(tab, (int)i), value ? value : "");
+        g_free(value);
+    }
 
     if(!g_strcmp0(c->source, c->savePath))
         text = g_strdup_printf("Settings file: %s", c->savePath);
@@ -388,11 +469,20 @@ static void OnSave(GtkButton *button, gpointer data)
     }
     ConfigSetText(c, "status", "home", home);
     ConfigSetText(c, "status", "bond", bond);
+    for(i = 0; i < tab->defaults->len; i++)
+    {
+        char *text = g_strstrip(g_strdup(gtk_entry_get_text(
+                                         DefaultEntry(tab, (int)i))));
+        ConfigSetDefault(c, gWineForm.title, gWineForm.fields[i].label,
+                         text);
+        g_free(text);
+    }
 
     if(ConfigRefresh(c, error) && ConfigSave(c, error))
     {
-        char *text = g_strdup_printf("Saved to %s, and in use now.",
-                                     c->savePath);
+        char *text = g_strdup_printf("Saved to %s, and in use now (the "
+                                     "Add wine defaults from the next "
+                                     "Reset).", c->savePath);
         MessageShow(tab->message, MESSAGE_SUCCESS, text);
         g_free(text);
         ShowValues(tab);
@@ -458,7 +548,8 @@ GtkWidget *ConfigTabNew(PGconn *conn, Config *config)
 
     tab->conn   = conn;
     tab->config = config;
-    tab->sizes  = g_ptr_array_new_with_free_func(SizeRowFree);
+    tab->sizes    = g_ptr_array_new_with_free_func(SizeRowFree);
+    tab->defaults = g_ptr_array_new();
     g_object_set_data_full(G_OBJECT(box), "configtab", tab, ConfigTabFree);
 
     tab->where = gtk_label_new(NULL);
@@ -471,6 +562,8 @@ GtkWidget *ConfigTabNew(PGconn *conn, Config *config)
     gtk_box_pack_start(GTK_BOX(inner), BuildSizesSection(tab),
                        FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(inner), BuildStatusSection(tab),
+                       FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(inner), BuildDefaultsSection(tab),
                        FALSE, FALSE, 0);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
                                    GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);

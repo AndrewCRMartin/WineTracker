@@ -5,7 +5,8 @@
  * Every field is a combo box with a text box: the pull-down lists the
  * values already in the database, and anything new can be typed in.
  * Typing also offers matching values as you go. Submit adds the row
- * and leaves the form filled in; Clear empties it.
+ * and leaves the form filled in; Clear empties it, and Reset puts back
+ * the defaults set on the Config tab (which also fill it at the start).
  */
 
 #include <string.h>
@@ -30,6 +31,7 @@ typedef struct
 {
     const FormSpec *spec;      /**< What the form holds                */
     PGconn         *conn;      /**< Database connection                */
+    const Config   *config;    /**< Settings (default values)          */
     GtkWidget     **combos;    /**< One combo box per field            */
     GtkWidget      *message;   /**< Label for messages                 */
     GtkWidget      *submit;    /**< The Submit button                  */
@@ -436,22 +438,38 @@ static void OnSubmit(GtkButton *button, gpointer data)
 }
 
 /**
- * \brief  Called when Clear is pressed: empties every field, ready for
- *         the next wine.
- * \param[in] button  The Clear button
- * \param[in] data    The form
+ * \brief  Empties every field, or (if useDefaults is TRUE) puts each
+ *         field's default value (set on the Config tab) in its box and
+ *         empties the boxes that have none.
+ * \param[in] form         The form
+ * \param[in] useDefaults  TRUE to fill in the default values
  */
-static void OnClear(GtkButton *button, gpointer data)
+static void FillFields(Form *form, gboolean useDefaults)
 {
-    Form *form = data;
-    int   i;
+    int i;
 
-    (void)button;
     form->filling = TRUE;
     for(i = 0; i < form->spec->nFields; i++)
-        gtk_entry_set_text(FieldEntry(form, i), "");
-    form->filling = FALSE;
+    {
+        char *value = useDefaults ?
+                      ConfigDefault(form->config, form->spec->title,
+                                    form->spec->fields[i].label) : NULL;
 
+        gtk_entry_set_text(FieldEntry(form, i), value ? value : "");
+        g_free(value);
+    }
+    form->filling = FALSE;
+}
+
+/**
+ * \brief  Starts a new wine: empties the fields or puts back the
+ *         defaults, and allows Submit again.
+ * \param[in] form         The form
+ * \param[in] useDefaults  TRUE to fill in the default values
+ */
+static void StartAgain(Form *form, gboolean useDefaults)
+{
+    FillFields(form, useDefaults);
     form->added = FALSE;
     gtk_widget_set_sensitive(form->submit, TRUE);
     MessageShow(form->message, MESSAGE_PLAIN, "");
@@ -459,8 +477,33 @@ static void OnClear(GtkButton *button, gpointer data)
 }
 
 /**
- * \brief  Makes the Exit button, the message line, and the Clear and
- *         Submit buttons.
+ * \brief  Called when Clear is pressed: empties every field, ready for
+ *         the next wine.
+ * \param[in] button  The Clear button (unused)
+ * \param[in] data    The form
+ */
+static void OnClear(GtkButton *button, gpointer data)
+{
+    (void)button;
+    StartAgain(data, FALSE);
+}
+
+/**
+ * \brief  Called when Reset is pressed: puts back the default values
+ *         set on the Config tab (and empties the other fields), ready
+ *         for the next wine.
+ * \param[in] button  The Reset button (unused)
+ * \param[in] data    The form
+ */
+static void OnReset(GtkButton *button, gpointer data)
+{
+    (void)button;
+    StartAgain(data, TRUE);
+}
+
+/**
+ * \brief  Makes the Exit button, the message line, and the Reset, Clear
+ *         and Submit buttons.
  * \param[in] form  The form
  * \return  A box holding them
  */
@@ -468,6 +511,7 @@ static GtkWidget *BuildButtonRow(Form *form)
 {
     GtkWidget *box   = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
     GtkWidget *clear = gtk_button_new_with_mnemonic("_Clear");
+    GtkWidget *reset = gtk_button_new_with_mnemonic("_Reset");
 
     form->message = MessageNew();
 
@@ -476,11 +520,16 @@ static GtkWidget *BuildButtonRow(Form *form)
                                 GTK_STYLE_CLASS_SUGGESTED_ACTION);
     g_signal_connect(form->submit, "clicked", G_CALLBACK(OnSubmit), form);
     g_signal_connect(clear, "clicked", G_CALLBACK(OnClear), form);
+    g_signal_connect(reset, "clicked", G_CALLBACK(OnReset), form);
+    gtk_widget_set_tooltip_text(clear, "Empty every field");
+    gtk_widget_set_tooltip_text(reset, "Put back the defaults set on the "
+                                "Config tab");
 
     gtk_box_pack_start(GTK_BOX(box), ExitButtonNew(), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), form->message, TRUE, TRUE, 0);
     gtk_box_pack_end(GTK_BOX(box), form->submit, FALSE, FALSE, 0);
     gtk_box_pack_end(GTK_BOX(box), clear, FALSE, FALSE, 0);
+    gtk_box_pack_end(GTK_BOX(box), reset, FALSE, FALSE, 0);
     return(box);
 }
 
@@ -516,13 +565,15 @@ static void SizeFieldArea(GtkWidget *scroll, GtkWidget *grid)
 }
 
 /**
- * \brief  Builds the form for a FormSpec: a row for each field, and
- *         the message line and buttons.
- * \param[in] spec  What the form holds
- * \param[in] conn  Database connection
+ * \brief  Builds the form for a FormSpec: a row for each field, filled
+ *         in with any default values, and the message line and buttons.
+ * \param[in] spec    What the form holds
+ * \param[in] conn    Database connection
+ * \param[in] config  Settings (default values)
  * \return  A widget holding the whole form
  */
-GtkWidget *FormNew(const FormSpec *spec, PGconn *conn)
+GtkWidget *FormNew(const FormSpec *spec, PGconn *conn,
+                   const Config *config)
 {
     Form      *form    = g_new0(Form, 1);
     GtkWidget *box     = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
@@ -531,6 +582,7 @@ GtkWidget *FormNew(const FormSpec *spec, PGconn *conn)
 
     form->spec   = spec;
     form->conn   = conn;
+    form->config = config;
     form->combos = g_new0(GtkWidget *, spec->nFields);
     g_object_set_data_full(G_OBJECT(box), "form", form, FormFree);
 
@@ -546,6 +598,7 @@ GtkWidget *FormNew(const FormSpec *spec, PGconn *conn)
     gtk_box_pack_start(GTK_BOX(box), BuildButtonRow(form), FALSE, FALSE, 0);
 
     FillAllLists(form);
+    FillFields(form, TRUE);
     SizeFieldArea(scroll, grid);
     return(box);
 }

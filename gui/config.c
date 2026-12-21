@@ -247,6 +247,60 @@ void ConfigSetText(Config *config, const char *group, const char *key,
     g_key_file_set_value(config->file, group, key, text);
 }
 
+/** Comment written above a form's group of default values; %s is the
+    form's title. */
+#define DEFAULTS_COMMENT                                                \
+    " Values filled in on the %s form when winemanager starts and when\n" \
+    " Reset is pressed, by field name, e.g. Status=In bond. They can be\n" \
+    " set on the Config tab."
+
+/**
+ * \brief  Finds the default value of a field on a form.
+ * \param[in] config  The settings
+ * \param[in] form    The form's title, e.g. "Add wine" (its group)
+ * \param[in] label   The field's label, e.g. "Status"
+ * \return  The value (free it with g_free()), or NULL if there is none
+ */
+char *ConfigDefault(const Config *config, const char *form,
+                    const char *label)
+{
+    char *value = ConfigValue(config, form, label);
+
+    if((value != NULL) && (*value == '\0'))
+    {
+        g_free(value);
+        value = NULL;
+    }
+    return(value);
+}
+
+/**
+ * \brief  Sets or (if text is empty) removes the default value of a
+ *         field on a form. Call ConfigSave() to keep it.
+ * \param[in,out] config  The settings
+ * \param[in]     form    The form's title, e.g. "Add wine" (its group)
+ * \param[in]     label   The field's label, e.g. "Status"
+ * \param[in]     text    The default value, or "" for none
+ */
+void ConfigSetDefault(Config *config, const char *form, const char *label,
+                      const char *text)
+{
+    ConfigEnsureFile(config);
+    if(!g_key_file_has_group(config->file, form))
+    {
+        char *comment = g_strdup_printf(DEFAULTS_COMMENT, form);
+
+        g_key_file_set_value(config->file, form, label, "");
+        g_key_file_set_comment(config->file, form, NULL, comment, NULL);
+        g_free(comment);
+    }
+
+    if(*text == '\0')
+        g_key_file_remove_key(config->file, form, label, NULL);
+    else
+        g_key_file_set_value(config->file, form, label, text);
+}
+
 /**
  * \brief  Writes the settings to the settings file (savePath),
  *         creating it and its folder if need be. The comment above the

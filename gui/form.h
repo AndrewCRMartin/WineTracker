@@ -9,7 +9,9 @@
 #include <gtk/gtk.h>
 #include <libpq-fe.h>
 #include "fields.h"
+#include "config.h"
 
-GtkWidget *FormNew(const FormSpec *spec, PGconn *conn);
+GtkWidget *FormNew(const FormSpec *spec, PGconn *conn,
+                   const Config *config);
 
 #endif

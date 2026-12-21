@@ -32,6 +32,10 @@ void     ConfigSetNumber(Config *config, const char *group,
 void     ConfigSetText(Config *config, const char *group, const char *key,
                        const char *text);
 gboolean ConfigSave(Config *config, GString *error);
+char    *ConfigDefault(const Config *config, const char *form,
+                       const char *label);
+void     ConfigSetDefault(Config *config, const char *form,
+                          const char *label, const char *text);
 gboolean ConfigBottleDuty(const Config *config, const char *size,
                           double *duty, GString *error);
 gboolean ConfigDutyPaidPrice(const Config *config, const char *size,

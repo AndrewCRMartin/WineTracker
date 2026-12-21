@@ -49,13 +49,12 @@ typedef struct
 /**
  * \brief  Builds the Add wine tab: the form for gWineForm (forms.c).
  * \param[in] conn    Database connection
- * \param[in] config  Settings (unused)
+ * \param[in] config  Settings (default values)
  * \return  The tab's contents
  */
 static GtkWidget *AddWinePage(PGconn *conn, Config *config)
 {
-    (void)config;
-    return(FormNew(&gWineForm, conn));
+    return(FormNew(&gWineForm, conn, config));
 }
 
 /**

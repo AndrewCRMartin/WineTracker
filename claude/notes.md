@@ -116,6 +116,14 @@ Add a 'Resolve' tab. This lists wines from the 'drunk' table and the number of b
 
 The 'Resolve' tab should not show where the wine is held, but should show the year. Note that only wines held 'at home' can be drunk. Once that's done, add an 'Exit' button to the bottom left of each tab, then commit and push.
 
+change remove.cgi and wine.tt so Remove only works for wines at home
+
+Add the ability to add default values for each of the values in the config. These would appear on launching the software.
+
+The 'Clear' button on 'Add Wine' should clear the form completely. Add a 'Reset' button that sets the form back to any defaults that have been set.
+
+
+
 
 
 
@@ -123,10 +131,6 @@ The 'Resolve' tab should not show where the wine is held, but should show the ye
 
 Todo
 ====
-
-
-
-Add the ability to add default values for each of the values in the config. These would appear on launching the software.
 
 Restart with
 claude --resume 3444249d-74e7-41c8-a495-fdf61f0fd8ca
