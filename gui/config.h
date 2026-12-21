@@ -20,10 +20,18 @@ typedef struct
     char       *homeStatus;  /**< Status name for wine at home         */
     char       *bondStatus;  /**< Status name for wine in bond         */
     char       *source;      /**< Where the settings came from         */
+    char       *savePath;    /**< File the settings are saved to       */
 } Config;
 
 Config  *ConfigLoad(const char *path, GString *error);
 void     ConfigFree(Config *config);
+gboolean ConfigRefresh(Config *config, GString *error);
+double   ConfigSizeLitres(const Config *config, const char *size);
+void     ConfigSetNumber(Config *config, const char *group,
+                         const char *key, double value);
+void     ConfigSetText(Config *config, const char *group, const char *key,
+                       const char *text);
+gboolean ConfigSave(Config *config, GString *error);
 gboolean ConfigBottleDuty(const Config *config, const char *size,
                           double *duty, GString *error);
 gboolean ConfigDutyPaidPrice(const Config *config, const char *size,

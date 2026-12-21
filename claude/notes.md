@@ -91,13 +91,40 @@ Make the current form a tab called 'Add wine' and add another tab called 'Withdr
 
 Add a 'Config' tab to the 'winemanager' that allows the average duty rate (and other parameters) to be updated in the config file without having to edit it manually.
 
-Improve the handling of data entered into the boxes when it matches data that are already in the database. Currently it checks the first letter and gives a list of matching wines, but as soon as a second letter is typed, no wines are listed.
 
 
 ----------------------------------------------------------------------
 
 Todo
 ====
+
+Improve the handling of data entered into the boxes when it matches data that are already in the database. Currently it checks the first letter and gives a list of matching wines, but as soon as a second letter is typed, no wines are listed.
+
+
+Reorganise the fields in the 'Add Wine' tab such that they come in the following order:
+1 Wine name
+2 Type
+3 Region
+4 Producer
+5 Vintage
+6 Bottles
+7 Location
+8 Price
+9 Status
+10 Size
+11 Vendor
+12 Bracket
+13 Drink
+14 Score
+15 Notes
+16 Current price
+
+Note that the 'Date updated' field should be populated automatically based on the current date when data are entered into the database.
+
+Add an 'Exit' button to the bottom left of each tab.
+
+
+
 
 Restart with
 claude --resume 3444249d-74e7-41c8-a495-fdf61f0fd8ca

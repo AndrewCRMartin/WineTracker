@@ -17,6 +17,7 @@
 #include "db.h"
 #include "form.h"
 #include "withdraw.h"
+#include "configtab.h"
 #include "config.h"
 
 /** Window title. */
@@ -32,10 +33,10 @@ typedef struct
 /**
  * \brief  Builds the contents of one tab.
  * \param[in] conn    Database connection
- * \param[in] config  Settings
+ * \param[in] config  Settings (the Config tab changes them)
  * \return  The tab's contents
  */
-typedef GtkWidget *(*PageBuilder)(PGconn *conn, const Config *config);
+typedef GtkWidget *(*PageBuilder)(PGconn *conn, Config *config);
 
 /** A tab of the main window. */
 typedef struct
@@ -50,17 +51,29 @@ typedef struct
  * \param[in] config  Settings (unused)
  * \return  The tab's contents
  */
-static GtkWidget *AddWinePage(PGconn *conn, const Config *config)
+static GtkWidget *AddWinePage(PGconn *conn, Config *config)
 {
     (void)config;
     return(FormNew(&gWineForm, conn));
+}
+
+/**
+ * \brief  Builds the Withdraw Wine tab (withdraw.c).
+ * \param[in] conn    Database connection
+ * \param[in] config  Settings
+ * \return  The tab's contents
+ */
+static GtkWidget *WithdrawPage(PGconn *conn, Config *config)
+{
+    return(WithdrawNew(conn, config));
 }
 
 /** The tabs, in order. To add a task, write a PageBuilder and add it. */
 static const Page gPages[] =
 {
     { "Add wine",      AddWinePage },
-    { "Withdraw Wine", WithdrawNew },
+    { "Withdraw Wine", WithdrawPage },
+    { "Config",        ConfigTabNew },
 };
 
 /**
@@ -121,7 +134,7 @@ static void ShowError(const char *text)
  * \param[in] config  Settings
  * \return  The window
  */
-static GtkWidget *BuildWindow(PGconn *conn, const Config *config)
+static GtkWidget *BuildWindow(PGconn *conn, Config *config)
 {
     const int  nPages   = G_N_ELEMENTS(gPages);
     GtkWidget *window   = gtk_window_new(GTK_WINDOW_TOPLEVEL);
