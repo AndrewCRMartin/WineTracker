@@ -1,0 +1,448 @@
+/**
+ * \file   form.c
+ * \brief  Builds the GTK form for a FormSpec and handles its buttons.
+ *
+ * Every field is a combo box with a text box: the pull-down lists the
+ * values already in the database, and anything new can be typed in.
+ * Typing also offers matching values as you go. Submit adds the row
+ * and leaves the form filled in; Clear empties it.
+ */
+
+#include <string.h>
+#include "form.h"
+#include "db.h"
+
+/** Widest a text box is drawn, in characters. */
+#define FORM_MAX_WIDTH_CHARS 50
+
+/** Most of the screen height the fields may take before they scroll. */
+#define FORM_MAX_SCREEN_FRACTION 0.75
+
+/** Screen height assumed if the real one cannot be found. */
+#define FORM_FALLBACK_SCREEN_HEIGHT 768
+
+/** Kinds of message shown under the fields. */
+typedef enum
+{
+    MESSAGE_PLAIN,    /**< Information                       */
+    MESSAGE_SUCCESS,  /**< The wine was added                */
+    MESSAGE_ERROR     /**< Something needs putting right     */
+} MessageKind;
+
+/** Everything one form on screen needs to remember. */
+typedef struct
+{
+    const FormSpec *spec;      /**< What the form holds                */
+    PGconn         *conn;      /**< Database connection                */
+    GtkWidget     **combos;    /**< One combo box per field            */
+    GtkWidget      *message;   /**< Label for messages                 */
+    GtkWidget      *submit;    /**< The Submit button                  */
+    gboolean        added;     /**< TRUE while the fields show the
+                                    row that was just added            */
+    gboolean        filling;   /**< TRUE while the program itself is
+                                    changing the fields                */
+} Form;
+
+/**
+ * \brief  Frees a Form when its widgets are destroyed.
+ * \param[in] data  The Form
+ */
+static void FormFree(gpointer data)
+{
+    Form *form = data;
+
+    g_free(form->combos);
+    g_free(form);
+}
+
+/**
+ * \brief  Gets the text box inside a field's combo box.
+ * \param[in] form   The form
+ * \param[in] index  Which field
+ * \return  The text box
+ */
+static GtkEntry *FieldEntry(Form *form, int index)
+{
+    return(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(form->combos[index]))));
+}
+
+/**
+ * \brief  Shows a message under the fields.
+ * \param[in] form  The form
+ * \param[in] kind  What sort of message it is
+ * \param[in] text  The message (plain text), or "" to clear it
+ */
+static void ShowMessage(Form *form, MessageKind kind, const char *text)
+{
+    static const char *colours[] = { NULL, "#2e7d32", "#c62828" };
+    static const char *marks[]   = { "", "\u2714 ", "\u2716 " };
+    char *markup = NULL;
+
+    if((kind == MESSAGE_PLAIN) || (*text == '\0'))
+        markup = g_markup_printf_escaped("%s", text);
+    else
+        markup = g_markup_printf_escaped("<span foreground=\"%s\" "
+                                         "weight=\"bold\">%s%s</span>",
+                                         colours[kind], marks[kind], text);
+
+    gtk_label_set_markup(GTK_LABEL(form->message), markup);
+    g_free(markup);
+}
+
+/**
+ * \brief  Fills a field's pull-down with the values in the database,
+ *         keeping whatever is in its text box.
+ * \param[in]  form   The form
+ * \param[in]  index  Which field
+ * \param[out] error  Set to the reason if the values cannot be read
+ * \return  TRUE if the pull-down was filled
+ */
+static gboolean FillList(Form *form, int index, GString *error)
+{
+    GtkComboBoxText *combo = GTK_COMBO_BOX_TEXT(form->combos[index]);
+    GtkEntry        *entry = FieldEntry(form, index);
+    GPtrArray       *values;
+    char            *text;
+    guint            i;
+
+    values = DbListValues(form->conn, form->spec,
+                          &form->spec->fields[index], error);
+    if(values == NULL)
+        return(FALSE);
+
+    text = g_strdup(gtk_entry_get_text(entry));
+    form->filling = TRUE;
+    gtk_combo_box_text_remove_all(combo);
+    for(i = 0; i < values->len; i++)
+        gtk_combo_box_text_append_text(combo, g_ptr_array_index(values, i));
+    gtk_entry_set_text(entry, text);
+    form->filling = FALSE;
+
+    g_free(text);
+    g_ptr_array_unref(values);
+    return(TRUE);
+}
+
+/**
+ * \brief  Fills every pull-down from the database, e.g. after a wine
+ *         has been added, so new names appear in the lists.
+ * \param[in] form  The form
+ * \return  TRUE if they were all filled; if not, the reason is shown
+ */
+static gboolean FillAllLists(Form *form)
+{
+    GString *error = g_string_new(NULL);
+    gboolean ok    = DbCheckConnection(form->conn, error);
+    int      i;
+
+    for(i = 0; ok && (i < form->spec->nFields); i++)
+        ok = FillList(form, i, error);
+
+    if(!ok)
+        ShowMessage(form, MESSAGE_ERROR, error->str);
+    g_string_free(error, TRUE);
+    return(ok);
+}
+
+/**
+ * \brief  Called whenever a field's text changes. Once the form has
+ *         been submitted, a change means the fields no longer show the
+ *         wine just added, so Submit is allowed again.
+ * \param[in] editable  The text box that changed
+ * \param[in] data      The form
+ */
+static void OnFieldChanged(GtkEditable *editable, gpointer data)
+{
+    Form *form = data;
+
+    (void)editable;
+    if(form->filling || !form->added)
+        return;
+
+    form->added = FALSE;
+    gtk_widget_set_sensitive(form->submit, TRUE);
+    ShowMessage(form, MESSAGE_PLAIN,
+                "Changed since it was added: Submit adds it as "
+                "another wine.");
+}
+
+/**
+ * \brief  Makes the combo box for one field: a pull-down of earlier
+ *         values plus a text box for a new one, which suggests
+ *         matching values while typing.
+ * \param[in] form   The form
+ * \param[in] index  Which field
+ * \return  The combo box
+ */
+static GtkWidget *MakeFieldWidget(Form *form, int index)
+{
+    const Field        *field = &form->spec->fields[index];
+    GtkWidget          *combo = gtk_combo_box_text_new_with_entry();
+    GtkEntry           *entry = GTK_ENTRY(gtk_bin_get_child(GTK_BIN(combo)));
+    GtkEntryCompletion *completion = gtk_entry_completion_new();
+    int                 length;
+
+    /* Suggest matching values from the pull-down while typing */
+    gtk_entry_completion_set_model(completion,
+                        gtk_combo_box_get_model(GTK_COMBO_BOX(combo)));
+    gtk_entry_completion_set_text_column(completion, 0);
+    gtk_entry_completion_set_popup_single_match(completion, FALSE);
+    gtk_entry_set_completion(entry, completion);
+    g_object_unref(completion);
+
+    /* Do not allow more text than the column holds */
+    length = DbTextLength(form->conn, form->spec, field);
+    if(length > 0)
+        gtk_entry_set_max_length(entry, length);
+    gtk_entry_set_width_chars(entry, (length > 0) ?
+                              MIN(length, FORM_MAX_WIDTH_CHARS) : 12);
+
+    gtk_widget_set_tooltip_text(combo, field->hint);
+    gtk_widget_set_hexpand(combo, TRUE);
+    g_signal_connect(entry, "changed", G_CALLBACK(OnFieldChanged), form);
+    return(combo);
+}
+
+/**
+ * \brief  Lays out a label and a combo box for every field.
+ * \param[in] form  The form
+ * \return  The grid holding them
+ */
+static GtkWidget *BuildFieldGrid(Form *form)
+{
+    GtkWidget *grid = gtk_grid_new();
+    int        i;
+
+    gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
+    gtk_grid_set_column_spacing(GTK_GRID(grid), 12);
+
+    for(i = 0; i < form->spec->nFields; i++)
+    {
+        const Field *field = &form->spec->fields[i];
+        char        *text  = g_strdup_printf("%s%s", field->label,
+                                             field->required ? " *" : "");
+        GtkWidget   *label = gtk_label_new(text);
+
+        form->combos[i] = MakeFieldWidget(form, i);
+        gtk_label_set_xalign(GTK_LABEL(label), 1.0);
+        gtk_label_set_mnemonic_widget(GTK_LABEL(label), form->combos[i]);
+        gtk_grid_attach(GTK_GRID(grid), label, 0, i, 1, 1);
+        gtk_grid_attach(GTK_GRID(grid), form->combos[i], 1, i, 1, 1);
+        g_free(text);
+    }
+    return(grid);
+}
+
+/**
+ * \brief  Makes the text describing a row that was added, from the
+ *         fields named in the FormSpec's describe string.
+ * \param[in] form   The form
+ * \param[in] texts  The text of each field
+ * \return  The description, e.g. "Sipp, Pinot Noir, 2014"; free it
+ *          with g_free()
+ */
+static char *DescribeRow(Form *form, char **texts)
+{
+    char   **labels = g_strsplit(form->spec->describe, ",", -1);
+    GString *result = g_string_new(NULL);
+    int      i, j;
+
+    for(i = 0; labels[i] != NULL; i++)
+    {
+        for(j = 0; j < form->spec->nFields; j++)
+        {
+            if(strcmp(labels[i], form->spec->fields[j].label) ||
+               (*texts[j] == '\0'))
+                continue;
+            g_string_append_printf(result, "%s%s",
+                                   result->len ? ", " : "", texts[j]);
+        }
+    }
+
+    g_strfreev(labels);
+    return(g_string_free(result, FALSE));
+}
+
+/**
+ * \brief  Gets the trimmed text of every field.
+ * \param[in] form  The form
+ * \return  The texts in field order, NULL-terminated; free them with
+ *          g_strfreev()
+ */
+static char **GetTexts(Form *form)
+{
+    char **texts = g_new0(char *, form->spec->nFields + 1);
+    int    i;
+
+    for(i = 0; i < form->spec->nFields; i++)
+    {
+        texts[i] = g_strdup(gtk_entry_get_text(FieldEntry(form, i)));
+        g_strstrip(texts[i]);
+    }
+    return(texts);
+}
+
+/**
+ * \brief  Called when Submit is pressed: adds the row to the database
+ *         and says so, leaving the fields filled in.
+ * \param[in] button  The Submit button
+ * \param[in] data    The form
+ */
+static void OnSubmit(GtkButton *button, gpointer data)
+{
+    Form    *form     = data;
+    char   **texts    = GetTexts(form);
+    GString *error    = g_string_new(NULL);
+    int      newKey   = 0;
+    int      badField = -1;
+
+    (void)button;
+    if(DbAddRow(form->conn, form->spec, (const char * const *)texts,
+                &newKey, &badField, error))
+    {
+        char *what = DescribeRow(form, texts);
+        char *text = g_strdup_printf("Added %s %d to the database: %s.",
+                                     form->spec->noun, newKey, what);
+
+        FillAllLists(form);
+        form->added = TRUE;
+        gtk_widget_set_sensitive(form->submit, FALSE);
+        ShowMessage(form, MESSAGE_SUCCESS, text);
+        g_free(text);
+        g_free(what);
+    }
+    else
+    {
+        ShowMessage(form, MESSAGE_ERROR, error->str);
+        if(badField >= 0)
+            gtk_widget_grab_focus(GTK_WIDGET(FieldEntry(form, badField)));
+    }
+
+    g_string_free(error, TRUE);
+    g_strfreev(texts);
+}
+
+/**
+ * \brief  Called when Clear is pressed: empties every field, ready for
+ *         the next wine.
+ * \param[in] button  The Clear button
+ * \param[in] data    The form
+ */
+static void OnClear(GtkButton *button, gpointer data)
+{
+    Form *form = data;
+    int   i;
+
+    (void)button;
+    form->filling = TRUE;
+    for(i = 0; i < form->spec->nFields; i++)
+        gtk_entry_set_text(FieldEntry(form, i), "");
+    form->filling = FALSE;
+
+    form->added = FALSE;
+    gtk_widget_set_sensitive(form->submit, TRUE);
+    ShowMessage(form, MESSAGE_PLAIN, "");
+    gtk_widget_grab_focus(GTK_WIDGET(FieldEntry(form, 0)));
+}
+
+/**
+ * \brief  Makes the message line and the Clear and Submit buttons.
+ * \param[in] form  The form
+ * \return  A box holding them
+ */
+static GtkWidget *BuildButtonRow(Form *form)
+{
+    GtkWidget *box   = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+    GtkWidget *clear = gtk_button_new_with_mnemonic("_Clear");
+
+    form->message = gtk_label_new(NULL);
+    gtk_label_set_xalign(GTK_LABEL(form->message), 0.0);
+    gtk_label_set_line_wrap(GTK_LABEL(form->message), TRUE);
+    gtk_label_set_selectable(GTK_LABEL(form->message), TRUE);
+    gtk_widget_set_can_focus(form->message, FALSE);
+
+    form->submit = gtk_button_new_with_mnemonic("_Submit");
+    gtk_style_context_add_class(gtk_widget_get_style_context(form->submit),
+                                GTK_STYLE_CLASS_SUGGESTED_ACTION);
+    g_signal_connect(form->submit, "clicked", G_CALLBACK(OnSubmit), form);
+    g_signal_connect(clear, "clicked", G_CALLBACK(OnClear), form);
+
+    gtk_box_pack_start(GTK_BOX(box), form->message, TRUE, TRUE, 0);
+    gtk_box_pack_end(GTK_BOX(box), form->submit, FALSE, FALSE, 0);
+    gtk_box_pack_end(GTK_BOX(box), clear, FALSE, FALSE, 0);
+    return(box);
+}
+
+/**
+ * \brief  Makes the area holding the fields tall enough to show them
+ *         all, unless that would not fit on the screen, in which case
+ *         they scroll.
+ * \param[in] scroll  The scrolled window holding the fields
+ * \param[in] grid    The fields
+ */
+static void SizeFieldArea(GtkWidget *scroll, GtkWidget *grid)
+{
+    GdkDisplay  *display = gdk_display_get_default();
+    GdkMonitor  *monitor = NULL;
+    GdkRectangle area    = { 0, 0, 0, FORM_FALLBACK_SCREEN_HEIGHT };
+    int          natural = 0;
+    int          limit;
+
+    if(display != NULL)
+        monitor = gdk_display_get_primary_monitor(display);
+    if((monitor == NULL) && (display != NULL))
+        monitor = gdk_display_get_monitor(display, 0);
+    if(monitor != NULL)
+        gdk_monitor_get_workarea(monitor, &area);
+    if(area.height <= 0)                  /* Monitor size not known */
+        area.height = FORM_FALLBACK_SCREEN_HEIGHT;
+
+    gtk_widget_show_all(grid);           /* Hidden widgets have no size */
+    gtk_widget_get_preferred_height(grid, NULL, &natural);
+    limit = (int)(area.height * FORM_MAX_SCREEN_FRACTION);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(scroll),
+                                               MIN(natural, limit));
+}
+
+/**
+ * \brief  Builds the form for a FormSpec: a heading, a row for each
+ *         field, and the message line and buttons.
+ * \param[in] spec  What the form holds
+ * \param[in] conn  Database connection
+ * \return  A widget holding the whole form
+ */
+GtkWidget *FormNew(const FormSpec *spec, PGconn *conn)
+{
+    Form      *form    = g_new0(Form, 1);
+    GtkWidget *box     = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
+    GtkWidget *scroll  = gtk_scrolled_window_new(NULL, NULL);
+    char      *heading = g_markup_printf_escaped("<big><b>%s</b></big>",
+                                                 spec->title);
+    GtkWidget *title   = gtk_label_new(NULL);
+    GtkWidget *grid    = NULL;
+
+    form->spec   = spec;
+    form->conn   = conn;
+    form->combos = g_new0(GtkWidget *, spec->nFields);
+    g_object_set_data_full(G_OBJECT(box), "form", form, FormFree);
+
+    gtk_label_set_markup(GTK_LABEL(title), heading);
+    gtk_label_set_xalign(GTK_LABEL(title), 0.0);
+    g_free(heading);
+
+    /* Scroll the fields only if the window is too short for them */
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
+                                   GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    grid = BuildFieldGrid(form);
+    gtk_container_add(GTK_CONTAINER(scroll), grid);
+    gtk_widget_set_vexpand(scroll, TRUE);
+
+    gtk_container_set_border_width(GTK_CONTAINER(box), 18);
+    gtk_box_pack_start(GTK_BOX(box), title, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(box), BuildButtonRow(form), FALSE, FALSE, 0);
+
+    FillAllLists(form);
+    SizeFieldArea(scroll, grid);
+    return(box);
+}

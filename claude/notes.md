@@ -71,6 +71,25 @@ move the table to be the first thing on the page after the title. Also change 'T
 commit and push
 
 
+
+Create a GTK3-based program in C that can be used to manage the winetracker database. This should provide a form where all the information for a wine can be entered:
+
+status, size, region, bracket, type, producer, winename, vintage, drink, number of bottles (number), price, vendor, score, notes, current price (cprice), date updated, location
+
+These are the column names used in the 'db/test.csv' file for which 'db/populate.pl' is used to populate the database. Do not create code that simply creates a CSV file and then uses 'populate.pl'.
+
+For each of these, the form should provide pull-down menus to enter items that have been stored previously (for example, the name of a wine that has been seen before) plus a text box where a new entry can be provided. The form should have a 'Submit' button and a 'Clear' button. When 'Submit' has been pressed, the form should indicate that the wine has been added to the database, but retain all the information in the pull-downs/text boxes until 'Clear' has been pressed.
+
+Ensure that each task is split into its own subroutine (with a general rule of no more than 65 lines of code in each), is fully documented with comments and has a header in front of each function to explain what it does in doxygen format.
+
+The code needs to be sufficiently clear that it is easy to add extra fields and/or tables to the database and handle these.
+
+The form is saying that 'Producer' must be filled in, but this is empty for many wines. For information, [2010] means an NV wine that was purchased in 2010.
+
+
+Make the current form a tab called 'Add wine' and add another tab called 'Withdraw Wine' that allows the user to find a wine currently in bonded or other storage and move it to 'at home' status. If the wine is moved out of bonded storage, add duty and VAT at the current rates to the price (using an average duty rate for wines at 13-15% alcohol). 
+
+
 ----------------------------------------------------------------------
 
 Todo
@@ -78,6 +97,23 @@ Todo
 
 Restart with
 claude --resume 3444249d-74e7-41c8-a495-fdf61f0fd8ca
+
+
+
+Add AJAX handling to the GTK page such that starting to type some data into a box (e.g. the name of a wine) will query the database table and look for matching entries giving those as options.
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 Provide an instruction document on how to install and configure the system.
 
