@@ -1,0 +1,3316 @@
+ ▐▛███▛█   Claude Code v2.1.353
+▝▜██████▀  Opus 5.5 with medium effort · Claude Pro
+ ▝▝   ▝▝   /disk1/home/amartin/git/WineTracker
+
+
+❯ examine the WineTracker repository that we are now in. Elements of this have  
+  been written by Claude and used as ideas for what was written by me. The auth 
+  code was wrtitten recently by you and has not, as yet been integrated at      
+  all. Do not do anything to the code yet                                       
+
+  Ran 11 shell commands · 2 failed (ctrl+o to expand)
+
+● The main pieces are read. A few suspected problems are worth confirming, using
+  temporary files outside the repo.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I've read the repository and changed nothing in it. I also ran the auth code
+  against throwaway password files in a temporary directory, but I haven't
+  tested it through Apache or queried the live database.
+
+  How WineTracker works
+
+  - Database (db/): a PostgreSQL collection table plus lookup tables, loaded
+    from shed.csv (297 rows) by populate.pl. PUBLIC gets SELECT only.
+  - Web (web/): Perl CGI scripts generated from .tt files by tpage. The SQL is
+    in separate files, and HTML.pm runs it and prints the tables.
+  - My earlier code: your PullDown.pm and ThreeStateButton.pm are adapted from
+    it, with h() copied in so they don't need WineShop.pm. The numbered versions
+    are in ATTIC.
+  - Unfinished parts: "In-bond" and "Statistics" both lead to the "Everything"
+    page, and nothing edits the data yet.
+
+  The auth code
+
+  It uses a file of SHA-512 password hashes and a signed cookie that lasts 8
+  hours. Login, wrong-password rejection and tamper detection all worked in my
+  tests.
+
+  To integrate it:
+  - Only four files matter: Auth.pm, login.cgi, adduser.pl and login.css.
+    auth/index.cgi is a demo for the old fictional shop and doesn't compile,
+    because auth/PullDown.pm is an older version.
+  - WineShop.pm isn't needed: Auth.pm only uses its h().
+  - The home page doesn't fit: auth redirects to index.cgi, but yours is a
+    static index.html, which can't show who is logged in.
+  - Order matters: your scripts print the header first, but require_login() must
+    run before any output.
+
+  Faults in what I wrote:
+  - adduser.pl can wipe all users. If it can't read the password file but can
+    write to the directory, it replaces the file with just the new user. I
+    reproduced this.
+  - Running adduser.pl as root can break logins. It recreates the file as
+    root-only, so Apache can't read it until you chown it again. The
+    instructions also say www-data, but on your machine it's apache.
+  - Deleted users stay logged in until their cookie expires, and changing a
+    password doesn't end existing sessions either.
+  - The cookie covers the whole server (Path=/), not just /winetracker. It is
+    only marked Secure over HTTPS, so without HTTPS passwords travel in clear.
+
+  Problems in the main code
+
+  - SQL injection: search.tt:233 and :240 put type and region straight into the
+    SQL. Fix this before giving the web user write access.
+  - Unescaped output (XSS): examples are region in region.tt:27 and the slider
+    values in search.tt.
+  - Search hides 15 wines: 10 have no vintage (stored as 0) and 5 have bracketed
+    vintages (stored as negatives), so the vintage filter always excludes them.
+  - Drinking window gaps: wines whose window starts or ends this year can match
+    none of the three states. The 271 wines with no window count as "Ready".
+  - Notes and scores never show: wine.tt calls both functions without arguments,
+    and their contents are commented out.
+  - Missing footer: index.tt:67 has [% footer.tt %] without INCLUDE.
+
+  Before integrating
+
+  What should login protect: the whole site, or only future editing pages with
+  browsing left open? I'd suggest the second if you're happy for the collection
+  and prices to be visible. Whichever you choose, I'd fix the adduser.pl and SQL
+  injection problems first.
+
+✻ Worked for 1m 15s · done Sunday 11:03
+
+❯ Fix the adduser.pl and SQL injection problems                                 
+
+● Bash(cd /disk1/home/amartin/git/WineTracker
+      cat > /tmp/claude-1100/s/755765660384/scratchpad/fix.py <<'E'…)
+  ⎿  diff --git a/auth/adduser.pl b/auth/adduser.pl
+     index acbd130..bc0cf6a 100755
+     --- a/auth/adduser.pl
+     … +165 lines (ctrl+o to expand)
+  ⎿  Updated auth/adduser.pl +34 -6
+       6  #
+       7  # The first time, it also creates the "secret" file (next to th
+          e password file) that signs
+       8  # the login cookies. Afterwards make both files readable by the
+           web server only, e.g.
+       9 -#   chown www-data /var/www/wine/passwd /var/www/wine/secret &&
+         - chmod 600 /var/www/wine/passwd /var/www/wine/secret           
+       9 +#   chown apache /var/www/wine/passwd /var/www/wine/secret && c
+         +hmod 600 /var/www/wine/passwd /var/www/wine/secret             
+      10 +# (the web server's user is "apache" on Fedora/Red Hat, "www-da
+         +ta" on Debian/Ubuntu).                                         
+      11 +# This is only needed once: later changes keep the password fil
+         +e's owner and permissions.                                     
+      12  use strict;
+      13  use warnings;
+      14 +use Errno qw(ENOENT);                                          
+      15 
+      16 +umask 077;                                             # new fi
+         +les are private from the start                                 
+      17 +                                                               
+      18  my ($file, $user, $flag) = @ARGV;
+      19  die "usage: perl adduser.pl PASSWORD_FILE USERNAME [--delete]\n
+          " unless defined $file && defined $user;
+      20  die "Username must be 1-32 letters, digits, or . _ @ -\n" unles
+          s $user =~ /^[A-Za-z0-9_.@-]{1,32}$/;
+     ...
+      41  }
+      42 
+      43  my @lines;
+      39 -if (open my $in, '<:encoding(UTF-8)', $file) { @lines = <$in>; 
+         -chomp @lines }                                                 
+      44 +my @stat;                                              # of the
+         + existing file, if there is one                                
+      45 +if (open my $in, '<:encoding(UTF-8)', $file) {                 
+      46 +    @stat  = stat $in;                                         
+      47 +    @lines = <$in>;                                            
+      48 +    chomp @lines;                                              
+      49 +    close $in;                                                 
+      50 +} elsif ($! != ENOENT) {                               # it exi
+         +sts but we can't read it: don't replace it                     
+      51 +    die "cannot read $file: $!. Nothing was changed.\n";       
+      52 +}                                                              
+      53  my @others = grep { !/^\Q$user\E:/ } @lines;
+      54 
+      55  if (defined $flag && $flag eq '--delete') {
+     ...
+      74      open my $s, '>', $secret_file or die "cannot write $secret_
+          file: $!\n";
+      75      chmod 0600, $secret_file;
+      76      print $s random_chars(48, join '', (0 .. 9, 'a' .. 'z', 'A'
+           .. 'Z')), "\n";
+      64 -    close $s;                                                  
+      77 +    close $s or die "write failed: $!\n";                      
+      78 +    my ($uid, $gid) = (stat $file)[4, 5];              # same o
+         +wner as the password file                                      
+      79 +    chown $uid, $gid, $secret_file or warn "cannot set the owne
+         +r of $secret_file: $!\n";                                      
+      80      print "Created $secret_file\n";
+     … +26 lines (ctrl+o to expand)
+  ⎿  Updated web/search.tt +18 -7
+      137 
+      138  AddStatusToSQL($aWhere, $status);
+      139  AddReadyToSQL($aWhere, $readiness);
+      140 -AddTypeToSQL($aWhere, $type);                                 
+      141 -AddRegionToSQL($aWhere, $regionid);                           
+      140 
+      141 +# Values for the ? placeholders, in the order they appear in t
+          +he SQL                                                        
+      142 +my @params = (@priceBounds, @vintageBounds);                  
+      143 +AddTypeToSQL($aWhere, \@params, $type);                       
+      144 +AddRegionToSQL($aWhere, \@params, $regionid);                 
+      145 +                                                              
+      146  my $sql = HTML::BuildSQL($aSelect, $aFrom, $aWhere, $aOrderBy)
+           ;
+      147 
+      148  print "<pre>\n$sql\n</pre>\n" if(defined($::DEBUG));
+      149 
+      147 -my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql, (@pri
+          -ceBounds, @vintageBounds));                                   
+      150 +my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql, @para
+          +ms);                                                          
+      151  ## Vintage: $vintageBounds[0] - $vintageBounds[1]
+      152  ## Price:   $priceBounds[0] - $priceBounds[1]
+      153 
+     ...
+      231 
+      232  sub AddTypeToSQL
+      233  {
+      231 -    my($aWhere, $typeid) = @_;                                
+      234 +    my($aWhere, $aParams, $typeid) = @_;                      
+      235 
+      233 -    push @$aWhere, "   AND  c.typeid = $typeid\n" if($typeid);
+      236 +    if($typeid =~ /^[0-9]{1,9}$/ && $typeid > 0)              
+      237 +    {                                                         
+      238 +        push @$aWhere, "   AND  c.typeid = ?\n";              
+      239 +        push @$aParams, $typeid;                              
+      240 +    }                                                         
+      241  }
+      242 
+      243  sub AddRegionToSQL
+      244  {
+      238 -    my($aWhere, $regionid) = @_;                              
+      245 +    my($aWhere, $aParams, $regionid) = @_;                    
+      246 
+      240 -    push @$aWhere, "   AND  r.regionid = $regionid\n" if($regi
+          -onid);                                                        
+     … +8 lines (ctrl+o to expand)
+
+● I've fixed both problems, and neither change is committed. The live site still
+  has the injection hole until you run make in web/, because I didn't rebuild
+  or deploy anything.
+
+  auth/adduser.pl
+  - If the password file exists but can't be read, the script now stops and
+    leaves it untouched, so it can't wipe your other users.
+  - Updates keep the file's existing owner, group and permissions, so running it
+    as root should no longer lock Apache out. If it can't keep them, it stops
+    without changing anything.
+  - A newly created secret file gets the same owner as the password file.
+  - The instructions now say apache. You still need to run the chown once, after
+    creating the first user.
+
+  I tested adding, updating and deleting users, the unreadable file, and keeping
+  a different group and permissions. I couldn't test the change of owner, as
+  that needs root.
+
+  web/search.tt
+  - type and region must now be plain positive numbers, and they go to the
+    database as ? placeholders. Anything else is ignored, as if no filter had
+    been chosen.
+
+  I ran a temporary copy of the search page against your database, using
+  read-only queries:
+
+  ┌───────────────────────────────────┬─────────────────────┐
+  │        Filter (any status)        │        Wines        │
+  ├───────────────────────────────────┼─────────────────────┤
+  │ None                              │ 282                 │
+  ├───────────────────────────────────┼─────────────────────┤
+  │ Type 1                            │ 61                  │
+  ├───────────────────────────────────┼─────────────────────┤
+  │ Type 2                            │ 193                 │
+  ├───────────────────────────────────┼─────────────────────┤
+  │ Region 2                          │ 1                   │
+  ├───────────────────────────────────┼─────────────────────┤
+  │ type=1 OR 1=1 (injection attempt) │ 282, filter ignored │
+  └───────────────────────────────────┴─────────────────────┘
+
+  populate.pl also builds SQL by joining strings together. It only reads your
+  own CSV from the command line, so it isn't exposed to the web, but an
+  apostrophe in a note, score or bracket would make the import fail. I left that
+  alone, along with the unescaped output (XSS) and the other problems I listed
+  earlier.
+
+✻ Cogitated for 37s · done Sunday 11:05
+
+※ recap: We're preparing WineTracker for adding your login code, and the adduser.pl and search page SQL injection fixes are done and tested but uncommitted. Next, run make in web/ to put the search fix on the live site. (turn off recaps in /config)
+
+❯ commit and push                                                               
+
+  Pushed to NewStyle (ctrl+o to expand)
+
+● I committed the two fixes as e218e22 and pushed them to origin/auth. The
+  commit contains only auth/adduser.pl and web/search.tt.
+
+  The push also updated NewStyle on GitHub, which you didn't ask for. I ran a
+  plain git push, and your git setup appears to push every branch that has a
+  match on GitHub. Your local NewStyle was one commit ahead, so a0338e6 ("Added
+  Claude authorization code") went up too. That commit was already on GitHub in
+  auth, and nothing was overwritten. I should have named the branch, and will do
+  so in future. I've left NewStyle as it is; undoing it would need a
+  force-push, so tell me if you want that.
+
+  Not committed: db/create.sql has been modified and a claude/ directory has
+  appeared since my last check. I didn't make either change, so I assume they're
+  yours. The files that were already untracked (three .pm files in auth/ and
+  db/test.csv) are also still uncommitted.
+
+  The live site still needs make run in web/ to pick up the search fix.
+
+✻ Sautéed for 10s · done Sunday 11:09
+
+❯ Add a full-width login button to the web page above the large browse buttons. 
+  At the moment this should have a null action associated with it               
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd /disk1/home/amartin/git/WineTracker; cat claude/notes.md
+      python3 - <<'E'…)
+  ⎿  examine the WineTracker repository that we are now in. Elements of thi
+     s have been written by Claude and used as ideas for what was written b
+     y me. The auth code was
+     … +54 lines (ctrl+o to expand)
+  ⎿  Updated web/index.tt +6
+       4        <header>
+       5          <h1>Wine Tracker</h1>
+       6        </header>
+       7 +                                                               
+       8 +      <!-- Login: no action attached yet -->                   
+       9 +      <button type="button" class="login-btn">                 
+      10 +        <span class="t">Log in</span>                          
+      11 +        <span class="v">Sign in with your username and password
+         +</span>                                                        
+      12 +      </button>                                                
+      13 
+      14        <div class="tiles" role="group" aria-label="Browse wines
+          by">
+      15 
+  ⎿  Updated web/winetracker.css +21
+      39  header p{
+      40      margin:0;max-width:34em;color:var(--muted)
+      41  }
+      42 +                                                               
+      43 +/* Full-width login button above the tiles */                  
+      44 +.login-btn{                                                    
+      45 +    display:flex;flex-direction:column;justify-content:center; 
+      46 +    width:100%;min-height:76px;margin:0 0 14px;padding:12px 20p
+         +x;                                                             
+      47 +    font:inherit;color:var(--bg);background:var(--ink);text-ali
+         +gn:left;                                                       
+      48 +    border:0;border-radius:18px;cursor:pointer;transition:trans
+         +form .15s                                                      
+      49 +}                                                              
+      50 +.login-btn:active{                                             
+      51 +    transform:scale(.99)                                       
+      52 +}                                                              
+      53 +.login-btn:focus-visible{                                      
+      54 +    outline:3px solid var(--rose);outline-offset:3px           
+      55 +}                                                              
+      56 +.login-btn .t{                                                 
+      57 +    font:700 clamp(1.4rem,4.5vw,1.9rem)/1.15 Fraunces,Georgia,s
+         +erif                                                           
+      58 +}                                                              
+      59 +.login-btn .v{                                                 
+      60 +    font-size:.95rem;opacity:.8                                
+      61 +}                                                              
+      62 +                                                               
+      63  .tiles{
+      64      display:grid;grid-template-columns:repeat(2,1fr);gap:14px
+      65  }
+  ⎿  Created db/.#create.sql +1
+      1 +amartin@home.stagleys.co.uk.3307232:1794220698                  
+        \ No newline at end of file
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● The home page now has a full-width "Log in" button above the four browse
+  buttons. Clicking it does nothing yet: it's a plain button with no link, form
+  or script attached.
+
+  I rendered the page in Chrome from a temporary copy. The button lines up with
+  the tiles and uses the same fonts and rounded corners. Its near-black
+  background sets it apart from the browse buttons, and the colours swap over in
+  dark mode, though I only checked the light version.
+
+  The changes are in web/index.tt and web/winetracker.css. They aren't committed
+  or deployed, so run make in web/ to see the button on the site. That will
+  also put the search injection fix live.
+
+  When you connect it up: auth/login.css also has a .login-btn class, so its
+  styles would mix with these if both stylesheets are loaded. We should keep
+  just one set at that point.
+
+  Your uncommitted db/create.sql: I noticed some problems in the new drunk
+  table, which I haven't touched as you seem to have the file open:
+  - REFERNCES should be REFERENCES.
+  - There's a stray ; inside the brackets, after (collectionid).
+  - The table refers to collection, so it has to come after it in the file.
+  - drop.sql will need to drop drunk before collection.
+
+✻ Brewed for 21s · done Sunday 11:10
+
+❯ I have fixed those problem; commit and push                                   
+
+  Pushed to auth, ran 1 shell command (ctrl+o to expand)
+
+● I committed and pushed everything, but the drunk table still won't be created,
+  because the order is still wrong in both SQL files. The spelling and the
+  stray ; are fixed. I committed your versions as they were rather than change
+  them without asking.
+
+  - create.sql: drunk is created before collection, which it refers to.
+    PostgreSQL will report that collection doesn't exist and skip drunk, then
+    carry on with the other tables. Move the CREATE TABLE drunk block below
+    collection.
+  - drop.sql: drunk is dropped last. Once it exists, PostgreSQL will refuse to
+    drop collection while drunk refers to it, so redo.sh wouldn't rebuild
+    cleanly. Move drop table drunk; to the top.
+
+  drunk also has no GRANT SELECT ... TO PUBLIC line like the other tables have,
+  so the web pages may not be able to read it.
+
+  There are two commits, and this time I pushed only auth:
+  - 1be956e: Added drunk table
+  - c4d211a: Added login button to home page (no action yet)
+
+  I left out the untracked files: claude/, db/test.csv and the three .pm files
+  in auth/.
+
+  Do you want me to fix the order in create.sql and drop.sql, and add the
+  missing GRANT?
+
+✻ Sautéed for 14s · done Sunday 11:12
+
+※ recap: We're adding login to WineTracker; the login button (no action yet) and your new drunk table are committed and pushed to the auth branch. Next, tell me whether to fix the table order in create.sql and drop.sql and add the missing GRANT. (turn off recaps in /config)
+
+❯  fix the order in create.sql and drop.sql, and add the missing GRANT          
+
+● Bash(cd /disk1/home/amartin/git/WineTracker; git status --short db
+      python3 - <<'E'…)
+  ⎿  ?? db/test.csv
+     diff --git a/db/create.sql b/db/create.sql
+     index caccb99..027408d 100644
+     … +108 lines (ctrl+o to expand)
+  ⎿  Updated db/create.sql +8 -7
+      38     name     CHAR(30)
+      39  );
+      40 
+      41 -CREATE TABLE drunk (                                           
+      42 -   collectionid INT,                                           
+      43 -   bottles      INT,                                           
+      44 -   CONSTRAINT fk_drunk_collection FOREIGN KEY (collectionid)   
+      45 -              REFERENCES collection (collectionid)             
+      46 -);                                                             
+      47 -                                                               
+      41  CREATE TABLE collection (
+      42     collectionid INT PRIMARY KEY,
+      43     winenameid   INT,
+     ...
+      77                REFERENCES region (regionid)
+      78  );
+      79 
+      80 +CREATE TABLE drunk (                                           
+      81 +   collectionid INT,                                           
+      82 +   bottles      INT,                                           
+      83 +   CONSTRAINT fk_drunk_collection FOREIGN KEY (collectionid)   
+      84 +              REFERENCES collection (collectionid)             
+      85 +);                                                             
+      86 
+      87 +                                                               
+      88  -- -- Static definitions -- --
+      89 
+      90  -- Put a default value into each table
+     ...
+      117  GRANT SELECT ON region     TO PUBLIC;
+      118  GRANT SELECT ON vendor     TO PUBLIC;
+      119  GRANT SELECT ON collection TO PUBLIC;
+      120 +GRANT SELECT ON drunk      TO PUBLIC;                         
+  ⎿  Updated db/drop.sql +1 -1
+      1 +drop table drunk;                                               
+      2  drop table collection;
+      3  drop table sizes;
+      4  drop table locations;
+     ...
+       8  drop table winenames;
+       9  drop table producers;
+      10  drop table region;
+      10 -drop table drunk;                                              
+
+● Both files are fixed, and drunk is now created and dropped correctly. I
+  haven't committed this yet.
+
+  - create.sql: drunk now comes straight after collection, and I added GRANT 
+    SELECT ON drunk TO PUBLIC; with the other grants.
+  - drop.sql: drunk is now dropped first.
+
+  I ran both files on your PostgreSQL server in a temporary schema, inside a
+  transaction that I rolled back. All ten tables were created and dropped
+  without errors, and your real tables weren't touched.
+
+  Your live database doesn't have these changes yet. You can either run redo.sh,
+  which rebuilds everything from shed.csv, or add just the new table by running
+  the CREATE TABLE drunk and GRANT statements in psql. If you use redo.sh, the
+  first drop table drunk will give a harmless error if the table doesn't exist
+  yet.
+
+  Once drunk holds real data, be careful with redo.sh: it will delete those
+  records, and they aren't in shed.csv. It also renumbers collectionid from the
+  CSV order, so restoring a saved copy of drunk could link records to the wrong
+  wines if the CSV has changed.
+
+  Do you want me to commit this and push it to auth?
+
+✻ Sautéed for 12s · done Sunday 11:17
+
+❯ don't worry about redo.sh - this is purely for testing and reloading the      
+  database                                                                      
+
+● Understood, I'll leave redo.sh out of it.
+
+  The create.sql and drop.sql fixes are still uncommitted.
+
+  Shall I commit those two files and push them to auth?
+
+✻ Churned for 1s · done Sunday 11:18
+
+❯ yes                                                                           
+
+  Pushed to auth (ctrl+o to expand)
+● I committed the create.sql and drop.sql fixes as 17c4cee and pushed them to
+  origin/auth. Only those two files are in the commit, and no other branch was
+  pushed.
+
+  The same untracked files remain: claude/, db/test.csv and the three .pm files
+  in auth/.
+
+✻ Brewed for 6s · done Sunday 11:18
+
+❯ use psql to create the drunk table and grant public access                    
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The drunk table now exists in the live winetracker database, and PUBLIC can
+  read it. I used the exact statements from create.sql.
+
+  - Table: it's empty, with collectionid linked to collection.
+  - Access: you have full rights and everyone else has SELECT only.
+  - Existing data: collection still has its 297 rows.
+
+  When you come to record drunk bottles from the web pages, the web server's
+  database user will also need INSERT on drunk, plus UPDATE or DELETE if you
+  want to correct entries. I'd grant those to that user only, not to PUBLIC,
+  once the login is connected.
+
+✻ Churned for 4s · done Sunday 11:20
+
+❯ On the wine page (wine.tt), add a button under the 'In Stock' button called   
+  'Remove'. This button should run a Perl CGI script that:                      
+
+● Your message stops after "run a Perl CGI script that:", so I don't have the
+  list of what the script should do. I haven't changed anything yet. Could you
+  send the rest?
+
+  It would help if it covers these points:
+
+  - What gets recorded: does each click remove one bottle, or does the user
+    choose how many? Should it add a row to drunk, reduce bottles in collection,
+    or both? If it does both, "In stock" goes down directly. If it only adds to
+    drunk, the page has to subtract the drunk bottles to show what's left.
+  - Who can use it: should it require login? The login button doesn't do
+    anything yet, so without a check anyone who can reach the site could remove
+    bottles. I'd suggest connecting the login first, or at least not deploying
+    Remove until that's done.
+  - What happens afterwards: should it return to the same wine page with the new
+    count? And should it ask for confirmation first?
+
+  The script will also need write access to the database, which the web server's
+  user probably doesn't have at the moment. I can work out the exact GRANT once
+  I know which tables it changes.
+
+✻ Baked for 3s · done Sunday 11:23
+
+❯ (1) uses the 'collectionid' ('$wineid' in 'wine.tt') to increment the         
+  'bottles' value in the 'drunk' table. If the 'collectionid' is not present in 
+  the 'drunk' table, insert it as a new tuple first (2) Grant permission for    
+  the web user ('apache') to do inserts and updates on the 'drunk' table. (3)   
+  The button should not open a new page. (4) The display of the number of       
+  bottles (the 'In stock' value: $data{'Bottles'}) should be updated. (4)       
+  Wherever the number of bottles 'In stock' is displayed, this should be the    
+  number of bottles in the 'collection' table minus the number in the 'drunk'   
+  table.                                                                        
+
+● That's enough to build it. First I'll check the page layout and the database
+  role.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd /disk1/home/amartin/git/WineTracker
+      cat > web/remove.cgi <<'E'…)
+  ⎿   db/create.sql     |  3 +++
+      web/fulltable.sql |  3 ++-
+      web/region.sql    |  6 ++++--
+     … +36 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to /disk1/home/amartin/git/WineTracker
+  ⎿  Created web/remove.cgi +88
+       1 +#!/usr/bin/perl                                                
+       2 +# Records that one bottle of a wine has been removed, by adding
+         + one to its                                                    
+       3 +# 'bottles' value in the 'drunk' table. Called by the 'Remove' 
+         +button in wine.tt                                              
+       4 +#                                                              
+       5 +#    POST remove.cgi   id=<collectionid>                       
+       6 +#                                                              
+       7 +# Replies with plain text: the number of bottles left, or an er
+         +ror message                                                    
+       8 +# (with an HTTP error status).                                 
+       9 +use strict;                                                    
+      10 +use FindBin qw( $RealBin );                                    
+      11 +use lib $RealBin;                                              
+      12 +use CGI;                                                       
+      13 +use DBI;                                                       
+      14 +use config;                                                    
+      15 +                                                               
+      16 +my $cgi = new CGI;                                             
+      17 +                                                               
+      18 +# Only accept requests from our own page: links and forms can't
+         + send this header                                              
+      19 +if(($cgi->request_method() ne 'POST') ||                       
+      20 +   ($ENV{'HTTP_X_REQUESTED_WITH'} ne 'WineTracker'))           
+      21 +{                                                              
+      22 +    Reply('405 Method Not Allowed', 'Please use the Remove butt
+         +on');                                                          
+      23 +}                                                              
+      24 +                                                               
+      25 +my $wineid = $cgi->param('id');                                
+      26 +Reply('400 Bad Request', 'Bad wine ID') if($wineid !~ /^[0-9]{1
+         +,9}\z/);                                                       
+      27 +                                                               
+      28 +my $dbh = DBI->connect($config::dbsource, '', '',              
+      29 +                       {AutoCommit => 1, RaiseError => 1, Print
+         +Error => 0});                                                  
+      30 +                                                               
+      31 +my $left;                                                      
+      32 +my $ok = eval                                                  
+      33 +{                                                              
+      34 +    $dbh->begin_work;                                          
+      35 +    # One removal at a time, so two clicks can't both insert a 
+         +row or take the last bottle                                    
+      36 +    $dbh->do('LOCK TABLE drunk IN SHARE ROW EXCLUSIVE MODE');  
+      37 +                                                               
+      38 +    $left = BottlesLeft($dbh, $wineid);                        
+      39 +    if(defined($left) && ($left > 0))                          
+      40 +    {                                                          
+     … +48 lines (ctrl+o to expand)
+  ⎿  Updated web/wine.sql +2 -1
+       4     w.name AS wine,
+       5     c.vintage,
+       6     c.bracket,
+       7 -   c.bottles,                                                  
+       7 +   (c.bottles - COALESCE((SELECT SUM(d.bottles) FROM drunk d   
+       8 +                          WHERE d.collectionid = c.collectionid
+         +), 0)) AS bottles,                                             
+       9     x.name AS size,
+      10     c.price,
+      11     c.cprice,
+  ⎿  Updated web/region.sql +4 -2
+       3     w.name AS wine,
+       4     c.vintage,
+       5     p.name AS producer,
+       6 -   c.bottles,                                                  
+       6 +   (c.bottles - COALESCE((SELECT SUM(d.bottles) FROM drunk d   
+       7 +                          WHERE d.collectionid = c.collectionid
+         +), 0)) AS bottles,                                             
+       8     c.price,
+       9     c.drink,
+      10     t.name as type
+     ...
+      19     c.prodid     = p.prodid AND
+      20     c.regionid   = r.regionid AND
+      21     c.typeid     = t.typeid AND
+      21 -   c.bottles    > 0        AND                                 
+      22 +   (c.bottles - COALESCE((SELECT SUM(d.bottles) FROM drunk d   
+      23 +                          WHERE d.collectionid = c.collectionid
+         +), 0)) > 0 AND                                                 
+      24     r.name       = ?
+      25  ORDER BY
+      26     t.name, w.name, p.name, c.vintage, c.bracket
+  ⎿  Updated web/fulltable.sql +2 -1
+       4     w.name AS wine,
+       5     c.vintage,
+       6     c.bracket,
+       7 -   c.bottles,                                                  
+       7 +   (c.bottles - COALESCE((SELECT SUM(d.bottles) FROM drunk d   
+       8 +                          WHERE d.collectionid = c.collectionid
+         +), 0)) AS bottles,                                             
+       9     x.name AS size,
+      10     c.price,
+      11     c.cprice,
+  ⎿  Updated db/create.sql +3
+      118  GRANT SELECT ON vendor     TO PUBLIC;
+      119  GRANT SELECT ON collection TO PUBLIC;
+      120  GRANT SELECT ON drunk      TO PUBLIC;
+      121 +                                                              
+      122 +-- The web server records bottles being removed (remove.cgi)  
+      123 +GRANT INSERT, UPDATE ON drunk TO apache;                      
+  ⎿  … +2 files changed
+     web/wine.tt
+     web/wine.css
+
+● The server side works. Next I'll test a real click in Chrome, then remove the
+  temporary tables.
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● The wine page now has a "Remove" button under "In stock". Each click removes
+  one bottle and updates the number without leaving the page. It isn't committed
+  or deployed yet.
+
+  What I did
+  1. Recording: the new script, web/remove.cgi, adds 1 to bottles in drunk, or
+     inserts the wine with 1 if it isn't there yet.
+  2. Permission: apache can now insert and update on drunk in the live database.
+     I added the same GRANT to create.sql.
+  3. Button: it calls the script in the background and then shows the new "In
+     stock" figure. This is in wine.tt and wine.css.
+  4. Stock numbers: wine.sql, region.sql and fulltable.sql now show collection
+     minus drunk.
+
+  Choices I made
+  - At 0 bottles the button is disabled, and the script refuses to go below
+    zero.
+  - The region page already hid wines with no bottles, so it now also hides a
+    wine once its last bottle is removed. Search still lists them, as it did
+    before.
+
+  Testing: I used temporary copies of the two tables, now deleted, so your real
+  drunk table is still empty. A click in Chrome took a wine from 10 bottles to
+  9. Three simultaneous requests on a wine with 2 left removed only 2. I ran
+  this as you, not as apache, so try one click on the real site after deploying.
+
+  Before you deploy
+  - There is no login check. Anyone who can reach the site will be able to
+    remove bottles, and there's no undo button. If the site is reachable by
+    others, I'd connect the login first.
+  - Running make in web/ deploys this, along with the login button and the
+    search injection fix.
+
+  Shall I commit these changes and push them to auth?
+
+✻ Crunched for 1m 11s · done Sunday 11:34
+
+※ recap: We're adding login and bottle tracking to WineTracker, and the wine page's Remove button is built and tested but not committed or deployed. Next, tell me whether to commit it and push to the auth branch. (turn off recaps in /config)
+
+❯ yes                                                                           
+
+  Pushed to auth (ctrl+o to expand)
+
+● I committed the Remove button as a01031a and pushed it to origin/auth; no
+  other branch was pushed. The commit has the seven files for this feature,
+  including the new web/remove.cgi.
+
+  It isn't live until you run make in web/. After that, anyone who can reach the
+  site can remove bottles, because there's still no login check. When you try
+  your first click on the real site, it will record a bottle as removed. To undo
+  it, run this in psql with that wine's ID, which is the id= number in the page
+  address:
+
+  UPDATE drunk SET bottles = bottles - 1 WHERE collectionid = <id>;
+
+  The next step I'd suggest is connecting the login, so that only logged-in
+  users see the Remove button and remove.cgi refuses everyone else.
+
+✻ Brewed for 8s · done Sunday 11:40
+
+❯ /export                                                                       
+  ⎿  Conversation exported to /disk1/home/amartin/git/WineTracker/2026-12-20-114
+     049-examine-the-winetracker-repository-that-we-are-no.txt
+
+※ recap: We're adding login and stock tracking to WineTracker, and the wine page's Remove button is now committed and pushed to auth but not deployed. Next, decide whether to connect the login before running make in web/.
+
+❯ I've done some other updates to the repo                                      
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I've looked at your changes, and everything is committed and pushed; I haven't
+  changed anything. The working tree is clean apart from db/test.csv, which is
+  still untracked.
+
+  - New commit 6498134 "Added claude directory", on auth, with claude/notes.md
+    (the prompts you've given me so far) and the exported transcript of this
+    session, moved into claude/.
+  - Removed: the three untracked copies in auth/ (PullDown.pm, StateButton.pm,
+    WineShop.pm). auth/ now holds only the auth files plus the demo index.cgi.
+
+  If the GitHub repository is public, bear in mind that the transcript explains
+  that anyone who can reach the site can remove bottles until the login is
+  connected. It also names the database host, your user name and the server
+  paths. I didn't find your email address or any real passwords in it, just the
+  test ones from my throwaway files. I couldn't check whether the repository is
+  public, because the GitHub command-line tool isn't installed here.
+
+  What would you like to do next? The login is the obvious step if you want the
+  Remove button protected.
+
+✻ Brewed for 21s · done Sunday 22:56
+
+❯ just to let you know, the data in the database are not real at present        
+
+  Wrote 2 memories (ctrl+o to expand)
+
+● Thanks, that's useful to know. It means the bottle and price figures in the
+  transcript give nothing away. Trying the Remove button on the live site after
+  deploying is low-risk too, since redo.sh will reset it.
+
+  I've saved a note that the database holds test data as of today. In future
+  sessions I'll check with you that it's still test data before relying on that.
+
+✻ Baked for 7s · done Sunday 22:57
+
+❯ Connect the login button to the auth code                                     
+
+● I'll check how Apache serves the site before deciding how to connect it.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Remove went live at 22:12 with no login check, so I'm moving the auth code
+  into web/ and protecting Remove, plus fixing the cookie scope and ending
+  deleted users' sessions right away. · summary
+
+● Bash(cd /disk1/home/amartin/git/WineTracker; git mv auth/Auth.pm
+      auth/login.cgi auth/login.css web/ && git status --short; cat .gitignore;
+      sed -n 40,56p web/wine.tt;…)
+  ⎿  R  auth/Auth.pm -> web/Auth.pm
+     R  auth/login.cgi -> web/login.cgi
+     R  auth/login.css -> web/login.css
+     … +40 lines (ctrl+o to expand)
+  ⎿  Deleted auth/Auth.pm -168
+        1 -package Auth;                                                 
+        2 -# Simple login for the Vine & Cellar pages: a username/passwor
+          -d file on the server and a                                    
+        3 -# signed cookie that says "this person is logged in".         
+        4 -#                                                             
+        5 -# On any page that should know who is logged in:              
+        6 -#                                                             
+        7 -#     use Auth qw(logged_in require_login);                   
+        8 -#     my $user = logged_in();            # the username, or un
+          -def if nobody is logged in                                    
+        9 -#                                                             
+       10 -#     require_login();                   # or: send visitors w
+          -ho are not logged in back to the                              
+       11 -#                                        # shop page (call thi
+          -s BEFORE printing anything)                                   
+       12 -#                                                             
+       13 -# Other functions (used by login.cgi and index.cgi):          
+       14 -#     check_password($user, $pass)       true if the username 
+          -and password match the file                                   
+       15 -#     login_cookie($user)                the "Set-Cookie: ..."
+          - header line that logs a user in                              
+       16 -#     logout_cookie()                    the "Set-Cookie: ..."
+          - header line that logs them out                               
+       17 -#     login_button(%opts)                prints the full-width
+          - Login button (see below)                                     
+       18 -#                                                             
+       19 -# The password file is plain text, one "username:hash" per lin
+          -e (add users with adduser.pl).                                
+       20 -# The hash is SHA-512 crypt ($6$...), so the passwords themsel
+          -ves are never stored. Keep the                                
+       21 -# file, and the cookie "secret" file, OUTSIDE the web server's
+          - public folder.                                               
+       22 -#                                                             
+       23 -# The cookie holds   username|expiry|signature   where the sig
+          -nature is an HMAC-SHA256 of the                               
+       24 -# first two parts made with the secret, so it cannot be forged
+          - or edited without the secret.                                
+       25 -use strict;                                                   
+       26 -use warnings;                                                 
+       27 -use utf8;                                                     
+       28 -use Exporter 'import';                                        
+       29 -use Digest::SHA qw(hmac_sha256_hex);                          
+       30 -use WineShop qw(h);                                           
+       31 -                                                              
+       32 -our @EXPORT_OK = qw(logged_in require_login check_password log
+          -in_cookie logout_cookie login_button);                        
+       33 -                                                              
+       34 -# ---- settings ----------------------------------------------
+          ------------------------------                                 
+       35 -our $PASSWD_FILE   = $ENV{WINE_PASSWD} // '/var/www/wine/passw
+          -d';   # username:hash lines                                   
+       36 -our $SECRET_FILE   = $ENV{WINE_SECRET} // '/var/www/wine/secre
+          -t';   # random text, made by adduser.pl                       
+       37 -our $COOKIE_NAME   = 'wine_auth';                             
+       38 -our $SESSION_HOURS = 8;                                       
+          -       # how long a login lasts                               
+       39 -                                                              
+       40 -my $USER_RE = qr/^[A-Za-z0-9_.@-]{1,32}$/;                    
+     … +128 lines (ctrl+o to expand)
+  ⎿  Created web/Auth.pm +168
+        1 +package Auth;                                                 
+        2 +# Simple login for the Vine & Cellar pages: a username/passwor
+          +d file on the server and a                                    
+        3 +# signed cookie that says "this person is logged in".         
+        4 +#                                                             
+        5 +# On any page that should know who is logged in:              
+        6 +#                                                             
+        7 +#     use Auth qw(logged_in require_login);                   
+        8 +#     my $user = logged_in();            # the username, or un
+          +def if nobody is logged in                                    
+        9 +#                                                             
+       10 +#     require_login();                   # or: send visitors w
+          +ho are not logged in back to the                              
+       11 +#                                        # shop page (call thi
+          +s BEFORE printing anything)                                   
+       12 +#                                                             
+       13 +# Other functions (used by login.cgi and index.cgi):          
+       14 +#     check_password($user, $pass)       true if the username 
+          +and password match the file                                   
+       15 +#     login_cookie($user)                the "Set-Cookie: ..."
+          + header line that logs a user in                              
+       16 +#     logout_cookie()                    the "Set-Cookie: ..."
+          + header line that logs them out                               
+       17 +#     login_button(%opts)                prints the full-width
+          + Login button (see below)                                     
+       18 +#                                                             
+       19 +# The password file is plain text, one "username:hash" per lin
+          +e (add users with adduser.pl).                                
+       20 +# The hash is SHA-512 crypt ($6$...), so the passwords themsel
+          +ves are never stored. Keep the                                
+       21 +# file, and the cookie "secret" file, OUTSIDE the web server's
+          + public folder.                                               
+       22 +#                                                             
+       23 +# The cookie holds   username|expiry|signature   where the sig
+          +nature is an HMAC-SHA256 of the                               
+       24 +# first two parts made with the secret, so it cannot be forged
+          + or edited without the secret.                                
+       25 +use strict;                                                   
+       26 +use warnings;                                                 
+       27 +use utf8;                                                     
+       28 +use Exporter 'import';                                        
+       29 +use Digest::SHA qw(hmac_sha256_hex);                          
+       30 +use WineShop qw(h);                                           
+       31 +                                                              
+       32 +our @EXPORT_OK = qw(logged_in require_login check_password log
+          +in_cookie logout_cookie login_button);                        
+       33 +                                                              
+       34 +# ---- settings ----------------------------------------------
+          +-----------------------------                                 
+       35 +our $PASSWD_FILE   = $ENV{WINE_PASSWD} // '/var/www/wine/passw
+          +d';   # username:hash lines                                   
+       36 +our $SECRET_FILE   = $ENV{WINE_SECRET} // '/var/www/wine/secre
+          +t';   # random text, made by adduser.pl                       
+       37 +our $COOKIE_NAME   = 'wine_auth';                             
+       38 +our $SESSION_HOURS = 8;                                       
+          +       # how long a login lasts                               
+       39 +                                                              
+       40 +my $USER_RE = qr/^[A-Za-z0-9_.@-]{1,32}$/;                    
+     … +128 lines (ctrl+o to expand)
+  ⎿  Deleted auth/login.cgi -47
+       1 -#!/usr/bin/perl                                                
+       2 -# Handles the Login button's form (and the Log out button). Alw
+         -ays replies with a redirect                                    
+       3 -# back to the page the visitor was on. It only accepts POST, so
+         - a link cannot log anyone in or out.                           
+       4 -use strict;                                                    
+       5 -use warnings;                                                  
+       6 -use utf8;                                                      
+       7 -use FindBin;                                                   
+       8 -use lib $FindBin::Bin;                                         
+       9 -use CGI;                                                       
+      10 -use Auth qw(check_password login_cookie logout_cookie);        
+      11 -                                                               
+      12 -my $q = CGI->new;                                              
+      13 -                                                               
+      14 -# Where to go afterwards. Only a script in this same folder is 
+         -accepted (e.g. "index.cgi?region=1"),                          
+      15 -# so this cannot be used to send someone to another website.   
+      16 -sub safe_target {                                              
+      17 -    my $r = shift // '';                                       
+      18 -    $r =~ s/[\r\n]//g;                                         
+      19 -    if ($r =~ m{^(?:[^?]*/)?([A-Za-z0-9_-]+\.cgi)(\?[A-Za-z0-9_
+         -=&%.+-]*)?$}) {                                                
+      20 -        my ($script, $query) = ($1, $2 // '');                 
+      21 -        $query =~ s/(?:^|(?<=[?&]))login=[A-Za-z]*&?//g;     # 
+         -drop an old login=failed                                       
+      22 -        $query =~ s/[?&]$//;                                   
+      23 -        return $script . $query;                               
+      24 -    }                                                          
+      25 -    return 'index.cgi';                                        
+      26 -}                                                              
+      27 -sub redirect {                                                 
+      28 -    my ($to, @headers) = @_;                                   
+      29 -    print "Status: 303 See Other\r\n", (map { "$_\r\n" } @heade
+         -rs), "Location: $to\r\n\r\n";                                  
+      30 -    exit;                                                      
+      31 -}                                                              
+      32 -                                                               
+      33 -my $back = safe_target($q->param('return'));                   
+      34 -                                                               
+      35 -redirect($back) unless ($ENV{REQUEST_METHOD} // '') eq 'POST'; 
+      36 -                                                               
+      37 -if (($q->param('action') // '') eq 'logout') {                 
+      38 -    redirect($back, logout_cookie());                          
+      39 -}                                                              
+      40 -                                                               
+     … +7 lines (ctrl+o to expand)
+  ⎿  Created web/login.cgi +47
+       1 +#!/usr/bin/perl                                                
+       2 +# Handles the Login button's form (and the Log out button). Alw
+         +ays replies with a redirect                                    
+       3 +# back to the page the visitor was on. It only accepts POST, so
+         + a link cannot log anyone in or out.                           
+       4 +use strict;                                                    
+       5 +use warnings;                                                  
+       6 +use utf8;                                                      
+       7 +use FindBin;                                                   
+       8 +use lib $FindBin::Bin;                                         
+       9 +use CGI;                                                       
+      10 +use Auth qw(check_password login_cookie logout_cookie);        
+      11 +                                                               
+      12 +my $q = CGI->new;                                              
+      13 +                                                               
+      14 +# Where to go afterwards. Only a script in this same folder is 
+         +accepted (e.g. "index.cgi?region=1"),                          
+      15 +# so this cannot be used to send someone to another website.   
+      16 +sub safe_target {                                              
+      17 +    my $r = shift // '';                                       
+      18 +    $r =~ s/[\r\n]//g;                                         
+      19 +    if ($r =~ m{^(?:[^?]*/)?([A-Za-z0-9_-]+\.cgi)(\?[A-Za-z0-9_
+         +=&%.+-]*)?$}) {                                                
+      20 +        my ($script, $query) = ($1, $2 // '');                 
+      21 +        $query =~ s/(?:^|(?<=[?&]))login=[A-Za-z]*&?//g;     # 
+         +drop an old login=failed                                       
+      22 +        $query =~ s/[?&]$//;                                   
+      23 +        return $script . $query;                               
+      24 +    }                                                          
+      25 +    return 'index.cgi';                                        
+      26 +}                                                              
+      27 +sub redirect {                                                 
+      28 +    my ($to, @headers) = @_;                                   
+      29 +    print "Status: 303 See Other\r\n", (map { "$_\r\n" } @heade
+         +rs), "Location: $to\r\n\r\n";                                  
+      30 +    exit;                                                      
+      31 +}                                                              
+      32 +                                                               
+      33 +my $back = safe_target($q->param('return'));                   
+      34 +                                                               
+      35 +redirect($back) unless ($ENV{REQUEST_METHOD} // '') eq 'POST'; 
+      36 +                                                               
+      37 +if (($q->param('action') // '') eq 'logout') {                 
+      38 +    redirect($back, logout_cookie());                          
+      39 +}                                                              
+      40 +                                                               
+     … +7 lines (ctrl+o to expand)
+  ⎿  Deleted auth/login.css -33
+       1 -/* Styles for the Login button (Auth.pm, login_button). Uses th
+         -e colour tokens from shop.css. */                              
+       2 -.login{margin:0 0 14px}                                        
+       3 -                                                               
+       4 -/* the full-width button */                                    
+       5 -.login-btn,.login-in{display:flex;align-items:center;gap:16px;w
+         -idth:100%;min-height:76px;padding:12px 22px;                   
+       6 -  border-radius:18px;background:var(--ink);color:var(--bg)}    
+       7 -.login-btn{cursor:pointer;list-style:none;transition:transform 
+         -.1s}                                                           
+       8 -.login-btn::-webkit-details-marker{display:none}               
+       9 -.login-btn:active{transform:scale(.99)}                        
+      10 -.login-btn:focus-visible{outline:3px solid var(--rose);outline-
+         -offset:3px}                                                    
+      11 -.login-text,.login-who{display:flex;flex-direction:column;flex:
+         -1;min-width:0}                                                 
+      12 -.login-t{font:700 clamp(1.4rem,4.5vw,1.9rem)/1.15 Fraunces,Geor
+         -gia,serif}                                                     
+      13 -.login-s{font-size:.95rem;opacity:.8}                          
+      14 -.login-chev{flex:none;width:11px;height:11px;margin-top:-5px;bo
+         -rder-right:3px solid currentColor;                             
+      15 -  border-bottom:3px solid currentColor;transform:rotate(45deg);
+         -transition:transform .15s}                                     
+      16 -.login[open] .login-chev{margin-top:5px;transform:rotate(225deg
+         -)}                                                             
+      17 -                                                               
+      18 -/* the form that opens under it */                             
+      19 -.login-form{display:grid;gap:6px;max-width:420px;margin-top:10p
+         -x;padding:18px;border:1px solid var(--line);                   
+      20 -  background:var(--card);border-radius:18px}                   
+      21 -.login-form label{font-weight:600;margin-top:6px}              
+      22 -.login-form input[type=text],.login-form input[type=password]{w
+         -idth:100%;min-height:52px;padding:0 16px;                      
+      23 -  border:2px solid var(--line);border-radius:14px;background:va
+         -r(--bg);color:var(--ink);font:1.05rem Karla,sans-serif}        
+      24 -.login-form input:focus-visible{outline:3px solid var(--rose);o
+         -utline-offset:2px;border-color:var(--ink)}                     
+      25 -.login-form .apply{margin-top:14px;justify-self:start}         
+      26 -.login-msg{margin:0 0 6px;padding:10px 14px;border-radius:12px;
+         -background:var(--red);color:#fff;font-weight:600}              
+      27 -                                                               
+      28 -/* when logged in */                                           
+      29 -.login-out{flex:none;min-height:48px;padding:0 22px;border:2px 
+         -solid currentColor;border-radius:999px;                        
+      30 -  background:transparent;color:inherit;font:600 1rem Karla,sans
+         --serif;cursor:pointer}                                         
+      31 -.login-out:focus-visible{outline:3px solid var(--rose);outline-
+         -offset:3px}                                                    
+      32 -                                                               
+      33 -@media (prefers-reduced-motion:reduce){.login-btn,.login-chev{t
+         -ransition:none}}                                               
+  ⎿  … +1 file changed
+     web/login.css
+● Bash(cd /disk1/home/amartin/git/WineTracker
+      python3 - <<'E'…)
+  ⎿   .gitignore              |  1 +
+      {auth => web}/Auth.pm   | 55 ++++++++++++++++++++++++++++++++--------
+     ---------
+     … +160 lines (ctrl+o to expand)
+  ⎿  Updated web/Auth.pm +36 -19
+      1  package Auth;
+      2 -# Simple login for the Vine & Cellar pages: a username/password 
+        -file on the server and a                                        
+      2 +# Simple login for the Wine Tracker pages: a username/password f
+        +ile on the server and a                                         
+      3  # signed cookie that says "this person is logged in".
+      4  #
+      5  # On any page that should know who is logged in:
+     ...
+       8  #     my $user = logged_in();            # the username, or und
+          ef if nobody is logged in
+       9  #
+      10  #     require_login();                   # or: send visitors wh
+          o are not logged in back to the
+      11 -#                                        # shop page (call this
+         - BEFORE printing anything)                                     
+      11 +#                                        # home page (call this
+         + BEFORE printing anything)                                     
+      12  #
+      13  # Other functions (used by login.cgi and index.cgi):
+      14  #     check_password($user, $pass)       true if the username a
+          nd password match the file
+     ...
+      19  # The password file is plain text, one "username:hash" per line
+           (add users with adduser.pl).
+      20  # The hash is SHA-512 crypt ($6$...), so the passwords themselv
+          es are never stored. Keep the
+      21  # file, and the cookie "secret" file, OUTSIDE the web server's 
+          public folder.
+      22 +# Removing a user from the file logs them out straight away.   
+      23  #
+      24  # The cookie holds   username|expiry|signature   where the sign
+          ature is an HMAC-SHA256 of the
+      25  # first two parts made with the secret, so it cannot be forged 
+          or edited without the secret.
+     ...
+      28  use utf8;
+      29  use Exporter 'import';
+      30  use Digest::SHA qw(hmac_sha256_hex);
+      30 -use WineShop qw(h);                                            
+      31 
+      32 +# Escape anything that came from the database (or the URL) befo
+         +re it goes into HTML.                                          
+      33 +sub h {                                                        
+      34 +    my $s = shift // '';                                       
+      35 +    $s =~ s/&/&amp;/g;  $s =~ s/</&lt;/g;  $s =~ s/>/&gt;/g;   
+      36 +    $s =~ s/"/&quot;/g; $s =~ s/'/&#39;/g;                     
+      37 +    return $s;                                                 
+      38 +}                                                              
+      39 +                                                               
+      40  our @EXPORT_OK = qw(logged_in require_login check_password logi
+          n_cookie logout_cookie login_button);
+      41 
+      42  # ---- settings -----------------------------------------------
+          ----------------------------
+     ...
+      67      return $secret;
+      68  }
+      69 
+     … +73 lines (ctrl+o to expand)
+  ⎿  Updated web/login.cgi +1 -1
+      30      exit;
+      31  }
+      32 
+      33 -my $back = safe_target($q->param('return'));                   
+      33 +my $back = safe_target(scalar $q->param('return'));            
+      34 
+      35  redirect($back) unless ($ENV{REQUEST_METHOD} // '') eq 'POST';
+      36 
+  ⎿  Updated web/login.css +1 -1
+      1 -/* Styles for the Login button (Auth.pm, login_button). Uses the
+        - colour tokens from shop.css. */                                
+      1 +/* Styles for the Login button (Auth.pm, login_button). Uses the
+        + colour tokens from winetracker.css. */                         
+      2  .login{margin:0 0 14px}
+      3 
+      4  /* the full-width button */
+  ⎿  Updated web/winetracker.css -20
+      40      margin:0;max-width:34em;color:var(--muted)
+      41  }
+      42 
+      43 -/* Full-width login button above the tiles */                  
+      44 -.login-btn{                                                    
+      45 -    display:flex;flex-direction:column;justify-content:center; 
+      46 -    width:100%;min-height:76px;margin:0 0 14px;padding:12px 20p
+         -x;                                                             
+      47 -    font:inherit;color:var(--bg);background:var(--ink);text-ali
+         -gn:left;                                                       
+      48 -    border:0;border-radius:18px;cursor:pointer;transition:trans
+         -form .15s                                                      
+      49 -}                                                              
+      50 -.login-btn:active{                                             
+      51 -    transform:scale(.99)                                       
+      52 -}                                                              
+      53 -.login-btn:focus-visible{                                      
+      54 -    outline:3px solid var(--rose);outline-offset:3px           
+      55 -}                                                              
+      56 -.login-btn .t{                                                 
+      57 -    font:700 clamp(1.4rem,4.5vw,1.9rem)/1.15 Fraunces,Georgia,s
+         -erif                                                           
+      58 -}                                                              
+      59 -.login-btn .v{                                                 
+      60 -    font-size:.95rem;opacity:.8                                
+      61 -}                                                              
+      62 -                                                               
+      43  .tiles{
+      44      display:grid;grid-template-columns:repeat(2,1fr);gap:14px
+      45  }
+  ⎿  Updated web/header.tt +1
+      15      <link href="statebutton.css" rel="stylesheet" />
+      16      <link href="pulldown.css" rel="stylesheet" />
+      17      <link href="table.css" rel="stylesheet" />
+      18 +    <link href="login.css" rel="stylesheet" />                 
+      19 
+      20    </head>
+      21 
+  ⎿  … +7 files changed
+     web/navbar.tt
+     web/index.tt
+     web/Makefile
+     +4 more
+
+● Next I'll build with the Makefile into a temporary folder and run the whole
+  flow in Chrome: log in, remove a bottle, log out.
+
+● Bash(cd /disk1/home/amartin/git/WineTracker/web; T=$(mktemp -d
+      /tmp/claude-1100/s/755765660384/scratchpad/L.XXXX); mkdir $T/site $T/auth
+      make DEST=$T/site 2>&1 | gre…)
+  ⎿  <!DOCTYPE html>
+     <html lang="en">
+       <head>
+     … +158 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to /disk1/home/amartin/git/WineTracker
+  ⎿  Updated web/scrollable.cgi +2 -1
+      50      <link href="statebutton.css" rel="stylesheet" />
+      51      <link href="pulldown.css" rel="stylesheet" />
+      52      <link href="table.css" rel="stylesheet" />
+      53 +    <link href="login.css" rel="stylesheet" />                 
+      54 
+      55    </head>
+      56 
+     ...
+      58  <!-- Fixed navbar -->
+      59  <div class="navbar">
+      60    <ul>
+      60 -    <li class="navfont navhead"><a href='./index.html'>Wine Tra
+         -cker</a></li>                                                  
+      61 +    <li class="navfont navhead"><a href='./index.cgi'>Wine Trac
+         +ker</a></li>                                                   
+      62      <li class="navfont "><a href='./search.cgi'>Search</a></li>
+      63      <li class="navfont "><a href='./listregions.cgi'>Region</a>
+          </li>
+      64      <li class="navfont "><a href='./scrollable.cgi'>In-bond</a>
+          </li>
+
+● The cookie checks pass, but two problems remain: the Makefile rule doesn't
+  rebuild the stale index.html, and my test server's path bug kept the Chrome
+  run from happening. · summary
+
+● Bash(cd /disk1/home/amartin/git/WineTracker/web
+      python3 - <<'E'…)
+  ⎿  rc 0
+     <!DOCTYPE html>
+     <meta http-equiv="refresh" content="0; url=index.cgi">
+     … +16 lines (ctrl+o to expand)
+  ⎿  Updated web/Makefile +1 -1
+      16          tpage $< > $@
+      17 
+      18  # Apache looks for index.html first, so it just sends visitors 
+          on to index.cgi
+      19 -index.html :                                                   
+      19 +index.html : Makefile                                          
+      20          printf '<!DOCTYPE html>\n<meta http-equiv="refresh" con
+          tent="0; url=index.cgi">\n<a href="index.cgi">Wine Tracker</a>\
+          n' > $@
+      21 
+      22  listregions.cgi : listregions.tt $(INCLUDES)
+
+● The Makefile works now, and the wrong-password check behaved correctly; the
+  stop was a bug in my test script. I'm fixing that script and then continuing
+  the run. · summary
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● Background command "Rerun the Chrome login, remove and logout flow" completed
+  (exit code 0)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Chrome stalled after login, so that screenshot is from the earlier failed run.
+  I'm testing the flow with a cookie-aware Python HTTP client instead, then
+  taking screenshots separately. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Every step of the flow worked. Now the screenshots:
+
+  Read 3 files (ctrl+o to expand)
+
+● Logged in, the page looks right. Logged out, the "Log in" bar runs past the
+  right edge of the page. I'll measure it to find the cause.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Box sizing doesn't carry into the contents of a <details> element, so the
+  bar's padding is added to its full width. I'm setting it explicitly in
+  login.css next. · summary
+
+● Bash(cd /disk1/home/amartin/git/WineTracker
+      python3 - <<'E'…)
+  ⎿  </script><pre id="R">.wrap x=12.5 w=960 box=border-box disp=block
+     details.login x=32.5 w=920 box=border-box disp=block
+     .login-btn x=32.5 w=920 box=border-box disp=flex
+     … +4 lines (ctrl+o to expand)
+  ⎿  Updated web/login.css +2
+      1  /* Styles for the Login button (Auth.pm, login_button). Uses the
+          colour tokens from winetracker.css. */
+      2  .login{margin:0 0 14px}
+      3 +/* Set directly: box-sizing is not inherited through <details> *
+        +/                                                               
+      4 +.login,.login *{box-sizing:border-box}                          
+      5 
+      6  /* the full-width button */
+      7  .login-btn,.login-in{display:flex;align-items:center;gap:16px;wi
+         dth:100%;min-height:76px;padding:12px 22px;
+
+  Read 1 file (ctrl+o to expand)
+
+● That fixed it: the bar now lines up with the tiles and the page no longer
+  scrolls sideways.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The login button now works. Nothing is committed or deployed yet, and you need
+  to do a one-off setup before deploying, or nobody will be able to log in.
+
+  What changed
+  - Home page: it is now index.cgi, so it can show who is logged in. Logged out,
+    it shows the "Log in" bar, which opens a username and password form. Logged
+    in, it shows "Signed in as …" with a "Log out" button. index.html is now
+    just a redirect to index.cgi, because Apache looks for index.html first.
+  - Remove: the button appears only when you're logged in, and remove.cgi
+    refuses anyone who isn't. Logged out, the wine page shows "Log in to remove
+    bottles" instead.
+  - Earlier faults fixed: the cookie is now sent only to /winetracker/, and
+    deleting a user logs them out at once.
+  - File moves: Auth.pm, login.cgi and login.css moved from auth/ to web/.
+    adduser.pl stays in auth/, so make doesn't copy it to the web server.
+  - Generated file: web/scrollable.cgi also changed, because it's tracked and
+    make regenerated it.
+
+  Testing: I built the site with the Makefile into a temporary folder, using
+  temporary tables and a test user. Every step worked:
+  - A wrong password showed an error.
+  - Logged out, the wine page hid Remove and remove.cgi refused.
+  - A good password logged in, and two removals took the stock from 10 to 8.
+  - Logging out removed the cookie and blocked Remove again.
+
+  I also fixed a layout fault in login.css that showed up in the screenshots:
+  the "Log in" bar ran past the right edge. I couldn't run the click-through in
+  Chrome itself, so I used a Python client that handles cookies instead. Your
+  real drunk table is untouched.
+
+  One-off setup, as root
+
+  /var/www/wine is your /home/httpd/wine, which is outside the public folder:
+  sudo mkdir /var/www/wine
+  sudo perl auth/adduser.pl /var/www/wine/passwd <your-username>
+  sudo chown apache:apache /var/www/wine/passwd /var/www/wine/secret
+  After that, cd web && make deploys everything. Later adduser.pl runs as root
+  keep the apache ownership.
+
+  Your site only runs over plain HTTP, so usernames and passwords cross the
+  network unencrypted. That's acceptable on a trusted home network, but not if
+  the site can be reached from the internet. In that case it needs HTTPS (for
+  example with Let's Encrypt) before you rely on the login.
+
+  Shall I commit these changes and push them to auth?
+
+✻ Baked for 5m 41s · done Sunday 23:04
+
+※ recap: We're adding login protection to WineTracker, and the login button now works and is tested, but nothing is committed or deployed yet. Next, you decide whether I should commit and push it to the auth branch.
+
+❯ The web directory is /home/httpd/html/ - all files here are accessible to the 
+  outside world including /home/httpd/html/winetracker/ which is where this     
+  software is installed. /var/www is not used on this system and where it is    
+  installed by the Makefile. The passwd and secret files can also live in this  
+  directory.                                                                    
+
+● Before changing anything I'll check how Apache treats hidden files, because
+  anything in /home/httpd/html/winetracker/ can be downloaded.
+
+  Listed 1 directory, ran 1 shell command (ctrl+o to expand)
+
+● The server blocks any file starting with .ht, so I'll name the password and
+  secret files .htpasswd and .htsecret to keep them from being downloaded, and
+  add a matching block to .htaccess as a second guard. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd /disk1/home/amartin/git/WineTracker
+      python3 - <<'E'…)
+  ⎿  Options +ExecCGI
+     AddHandler cgi-script .cgi
+     … +22 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to /disk1/home/amartin/git/WineTracker
+  ⎿  Updated web/Auth.pm +10 -4
+      17  #     login_button(%opts)                prints the full-width 
+          Login button (see below)
+      18  #
+      19  # The password file is plain text, one "username:hash" per line
+           (add users with adduser.pl).
+      20 -# The hash is SHA-512 crypt ($6$...), so the passwords themselv
+         -es are never stored. Keep the                                  
+      21 -# file, and the cookie "secret" file, OUTSIDE the web server's 
+         -public folder.                                                 
+      20 +# The hash is SHA-512 crypt ($6$...), so the passwords themselv
+         +es are never stored.                                           
+      21 +#                                                              
+      22 +# Both files (.htpasswd and the cookie secret, .htsecret) live 
+         +in the same folder as this                                     
+      23 +# module. Their names MUST start with ".ht": Apache refuses to 
+         +send such files to browsers,                                   
+      24 +# and the folder is public. Anyone who could download .htsecret
+         + could log in as anybody.                                      
+      25  # Removing a user from the file logs them out straight away.
+      26  #
+      27  # The cookie holds   username|expiry|signature   where the sign
+          ature is an HMAC-SHA256 of the
+     ...
+      31  use utf8;
+      32  use Exporter 'import';
+      33  use Digest::SHA qw(hmac_sha256_hex);
+      34 +use File::Basename qw(dirname);                                
+      35 +use Cwd qw(abs_path);                                          
+      36 
+      37  # Escape anything that came from the database (or the URL) befo
+          re it goes into HTML.
+      38  sub h {
+     ...
+      45  our @EXPORT_OK = qw(logged_in require_login check_password logi
+          n_cookie logout_cookie login_button);
+      46 
+      47  # ---- settings -----------------------------------------------
+          ----------------------------
+      43 -our $PASSWD_FILE   = $ENV{WINE_PASSWD} // '/var/www/wine/passwd
+         -';   # username:hash lines                                     
+      44 -our $SECRET_FILE   = $ENV{WINE_SECRET} // '/var/www/wine/secret
+         -';   # random text, made by adduser.pl                         
+      48 +my $HERE = dirname(abs_path(__FILE__));                        
+         +     # the folder this module is in                            
+      49 +our $PASSWD_FILE   = $ENV{WINE_PASSWD} // "$HERE/.htpasswd";   
+         +     # username:hash lines                                     
+      50 +our $SECRET_FILE   = $ENV{WINE_SECRET} // "$HERE/.htsecret";   
+         +     # random text, made by adduser.pl                         
+      51  our $COOKIE_NAME   = 'wine_auth';
+      52  our $SESSION_HOURS = 8;
+                # how long a login lasts
+      53 
+  ⎿  Updated auth/adduser.pl +11 -7
+       1  #!/usr/bin/perl
+       2  # Adds a user (or changes their password) in the password file,
+           or removes them.
+       3  #
+       4 -#   perl adduser.pl /var/www/wine/passwd alice           asks f
+         -or a password                                                  
+       5 -#   perl adduser.pl /var/www/wine/passwd alice --delete  remove
+         -s the user                                                     
+       4 +#   sudo perl adduser.pl /home/httpd/html/winetracker/.htpasswd
+         + alice           asks for a password                           
+       5 +#   sudo perl adduser.pl /home/httpd/html/winetracker/.htpasswd
+         + alice --delete  removes the user                              
+       6  #
+       7 -# The first time, it also creates the "secret" file (next to th
+         -e password file) that signs                                    
+       8 -# the login cookies. Afterwards make both files readable by the
+         - web server only, e.g.                                         
+       9 -#   chown apache /var/www/wine/passwd /var/www/wine/secret && c
+         -hmod 600 /var/www/wine/passwd /var/www/wine/secret             
+      10 -# (the web server's user is "apache" on Fedora/Red Hat, "www-da
+         -ta" on Debian/Ubuntu).                                         
+       7 +# The first time, it also creates the cookie secret, .htsecret,
+         + next to the password file.                                    
+       8 +# Afterwards make both files readable by the web server only:  
+       9 +#   sudo chown apache:apache /home/httpd/html/winetracker/.htpa
+         +sswd /home/httpd/html/winetracker/.htsecret                    
+      10  # This is only needed once: later changes keep the password fil
+          e's owner and permissions.
+      11 +#                                                              
+      12 +# The file names must start with ".ht" because the folder is pu
+         +blic: Apache refuses to send                                   
+      13 +# such files to browsers (this script refuses any other name). 
+      14  use strict;
+      15  use warnings;
+      16  use Errno qw(ENOENT);
+     ...
+      20  my ($file, $user, $flag) = @ARGV;
+      21  die "usage: perl adduser.pl PASSWORD_FILE USERNAME [--delete]\n
+          " unless defined $file && defined $user;
+      22  die "Username must be 1-32 letters, digits, or . _ @ -\n" unles
+          s $user =~ /^[A-Za-z0-9_.@-]{1,32}$/;
+      23 +die "The password file's name must start with .ht (e.g. .htpass
+         +wd) so the web server won't send it\n"                         
+      24 +    unless $file =~ m{(?:^|/)\.ht[^/]*$};                      
+      25 
+      26  sub random_chars {
+      27      my ($n, $set) = @_;
+     ...
+      73  print((@others == @lines - 0 && !grep({ /^\Q$user\E:/ } @lines)
+          ) ? "Added $user.\n" : "Updated $user.\n");
+      74 
+      75  # the cookie-signing secret
+      72 -(my $secret_file = $file) =~ s{[^/]*$}{secret};                
+      76 +(my $secret_file = $file) =~ s{[^/]*$}{.htsecret};             
+      77  unless (-e $secret_file) {
+      78      open my $s, '>', $secret_file or die "cannot write $secret_
+          file: $!\n";
+      79      chmod 0600, $secret_file;
+  ⎿  Updated web/htaccess +6
+      1  Options +ExecCGI
+      2  AddHandler cgi-script .cgi
+      3 +                                                                
+      4 +# Never send the login files (.htpasswd, .htsecret) to browsers.
+      5 +# (Apache's main configuration already does this; this is a seco
+        +nd guard.)                                                      
+      6 +<Files ".ht*">                                                  
+      7 +    Require all denied                                          
+      8 +</Files>                                                        
+
+● The password file and the cookie secret now live in the install folder as
+  .htpasswd and .htsecret. Nothing is committed or deployed yet.
+
+  - Auth.pm: it looks for both files in its own folder, so it works wherever
+    make installs the site.
+  - adduser.pl: it refuses a password file name that doesn't start with .ht, so
+    a mistyped name can't leave the file downloadable. It names the secret
+    .htsecret.
+  - web/htaccess: it now also denies .ht* files itself. Your httpd.conf already
+    does this; the extra block is a second guard in case that line is ever
+    removed.
+
+  I tested this with temporary files: a plain passwd name is rejected, the files
+  are found from any working folder, and the password check and login cookie
+  work. I haven't tested the new .htaccess block on the live server. The
+  existing httpd.conf rule demonstrably returns "403 Forbidden" for .htaccess,
+  and AllowOverride All allows the new block.
+
+  I can see that make was run at 23:09, so the earlier uncommitted version is
+  live. In that version nobody can log in, because it looks for the files under
+  /var/www/wine. Remove is therefore blocked for everyone, which is safe.
+
+  Setup to finish it off:
+  cd web && make
+  sudo perl ../auth/adduser.pl /home/httpd/html/winetracker/.htpasswd 
+  <your-username>
+  sudo chown apache:apache /home/httpd/html/winetracker/.htpasswd 
+  /home/httpd/html/winetracker/.htsecret
+  Then check from outside that http://<your-site>/winetracker/.htsecret gives
+  "403 Forbidden".
+
+  On paths: Apache's configuration does use /var/www/html as the web root, but
+  on this machine /var/www is a link to /home/httpd, so both names lead to the
+  same folders.
+
+  Login details still travel unencrypted over HTTP, so HTTPS is worth adding if
+  the site is reachable from the internet.
+
+  Shall I commit all of the login changes and push them to auth?
+
+✻ Sautéed for 53s · done Sunday 23:23
+
+※ recap: We're connecting WineTracker's login so only logged-in users can remove bottles, with the password and secret files now stored safely as .htpasswd and .htsecret. Next: say whether I should commit these login changes and push them to auth.
+
+❯ commit and push                                                               
+
+  Pushed to auth (ctrl+o to expand)
+
+● I committed the login changes as 084e9da and pushed them to origin/auth; no
+  other branch was pushed.
+
+  I left three files out:
+  - claude/#notes.md# and claude/.#notes.md: Emacs files from an unsaved edit to
+    notes.md. If you have changes there, save them before committing.
+  - db/test.csv
+
+  To make it live, run the setup steps from my last message: make, create your
+  user with sudo, chown the two files to apache, and check that .htsecret gives
+  "403 Forbidden".
+✻ Worked for 10s · done Sunday 23:30
+
+❯ On the 'wine.tt' page when not logged in, rather than 'Log in to remove       
+  bottles', display the 'Remove' button but grey it out                         
+
+● Bash(cd /disk1/home/amartin/git/WineTracker
+      git status --short…)
+  ⎿   M claude/notes.md
+     ?? db/test.csv
+     diff --git a/claude/notes.md b/claude/notes.md
+     … +95 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to /disk1/home/amartin/git/WineTracker
+  ⎿  Updated web/wine.tt +3 -6
+      43  my $bottleSize     = SetBottleSize($data{'Size'});
+      44  my $prodWine       = SetProducerWine($data{'Producer'}, $data{'
+          Wine'});
+      45  my $removeID       = ($wineid =~ /^[0-9]+\z/) ? $wineid : '';
+      46 -my $removeOff      = ($data{'Bottles'} > 0) ? '' : 'disabled'; 
+      47 -my $removeButton   = defined(logged_in())   # Only logged-in us
+         -ers can remove bottles                                         
+      48 -    ? qq{<button type="button" class="remove" id="remove" data-
+         -id="$removeID" $removeOff>Remove</button>}                     
+      49 -    : qq{<a class="remove-login" href="index.cgi">Log in to rem
+         -ove bottles</a>};                                              
+      46 +# Only logged-in users can remove bottles: for everyone else th
+         +e button is greyed out                                         
+      47 +my $removeOff      = (defined(logged_in()) && ($data{'Bottles'}
+         + > 0)) ? '' : 'disabled';                                      
+      48 
+      49  print <<__EOF;
+      50 
+     ...
+      72      <div class="stockrow">
+      73        <div>
+      74          <div class="box"><div class="k">In stock</div><div clas
+          s="v"><span id="bottles" aria-live="polite">$data{'Bottles'}</s
+          pan> bottles</div><div class="n"></div></div>
+      77 -        $removeButton                                          
+      75 +        <button type="button" class="remove" id="remove" data-i
+         +d="$removeID" $removeOff>Remove</button>                       
+      76          <div class="remove-msg" id="remove-msg" role="alert"></
+          div>
+      77        </div>
+      78        <div class="box"><div class="k">Location</div><div class=
+          "v">$data{'Location'}</div><div class="n"></div></div>
+     ...
+      111  <script>
+      112  (function () {
+      113    var btn = document.getElementById('remove');
+      116 -  if (!btn) return;                            // not logged i
+          -n                                                             
+      114    var count = document.getElementById('bottles'), msg = docume
+           nt.getElementById('remove-msg');
+      115    btn.addEventListener('click', function () {
+      116      btn.disabled = true;                       // until the re
+           ply arrives
+  ⎿  Updated web/wine.css -1
+      44  .remove{width:100%;min-height:48px;margin-top:12px;border:0;bor
+          der-radius:16px;background:var(--ink);color:var(--bg);font:600
+          1.05rem Karla,sans-serif;cursor:pointer}
+      45  .remove:disabled{opacity:.45;cursor:default}
+      46  .remove:focus-visible{outline:3px solid var(--rose);outline-off
+          set:3px}
+      47 -.remove-login{display:block;margin-top:12px;color:var(--muted);
+         -font-weight:600}                                               
+      47  .remove-msg{color:var(--rose);font-weight:600;font-size:.95rem;
+          margin-top:6px}
+      48  .box{background:var(--card);border:1px solid var(--line);border
+          -radius:16px;padding:14px 18px}
+      49  .box .k{font-size:.82rem;text-transform:uppercase;letter-spacin
+          g:.08em;color:var(--muted);font-weight:600}
+  ⎿  Created claude/.#notes.md +1
+      1 +amartin@home.stagleys.co.uk.3540655:1794220698                  
+        \ No newline at end of file
+
+  Read 1 file (ctrl+o to expand)
+
+● When you're not logged in, the wine page now shows the Remove button greyed
+  out, in place of the "Log in to remove bottles" link. It looks the same as
+  when a wine has no bottles left. Logged in, the button is active as before.
+
+  The change is in web/wine.tt, and I removed the now-unused link style from
+  web/wine.css. I checked both states with a test user and a screenshot. It
+  isn't committed or deployed yet.
+
+  From your claude/notes.md to-do list:
+  - Next item: "Change the text of the 'Remove' button to read 'Remove a
+    bottle'". I've left it for you to ask for, but it's a one-word change I can
+    make now.
+  - Setup note: your first adduser.pl run will work without sudo. Once the files
+    belong to apache, later runs need sudo to read and update them. Without it,
+    the script now stops safely without changing anything.
+
+  Shall I commit this and push it to auth?
+
+✻ Worked for 19s · done Sunday 23:30
+
+❯ Change the text of the 'Remove' button to read 'Remove a bottle'              
+
+● Bash(cd /disk1/home/amartin/git/WineTracker
+      grep -rn '>Remove<\|Remove button\|Remove</' web/wine.tt web/remove.cgi…)
+  ⎿  web/wine.tt:75:        <button type="button" class="remove" id="remove
+     " data-id="$removeID" $removeOff>Remove</button>
+     web/wine.tt:107:# The Remove button: calls remove.cgi in the backgroun
+     … +13 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to /disk1/home/amartin/git/WineTracker
+  ⎿  Updated web/wine.tt +1 -1
+      72      <div class="stockrow">
+      73        <div>
+      74          <div class="box"><div class="k">In stock</div><div clas
+          s="v"><span id="bottles" aria-live="polite">$data{'Bottles'}</s
+          pan> bottles</div><div class="n"></div></div>
+      75 -        <button type="button" class="remove" id="remove" data-i
+         -d="$removeID" $removeOff>Remove</button>                       
+      75 +        <button type="button" class="remove" id="remove" data-i
+         +d="$removeID" $removeOff>Remove a bottle</button>              
+      76          <div class="remove-msg" id="remove-msg" role="alert"></
+          div>
+      77        </div>
+      78        <div class="box"><div class="k">Location</div><div class=
+          "v">$data{'Location'}</div><div class="n"></div></div>
+
+● The button on the wine page now reads "Remove a bottle"; the change is one
+  line in web/wine.tt. I checked the generated page and it shows the new text.
+
+  The diff above also includes the uncommitted greying-out change. There's one
+  other mention, an error message in remove.cgi ("Please use the Remove
+  button"). Only someone calling the script directly would see it, so I left it
+  as it is.
+
+  Neither change is committed or deployed yet. Shall I commit both and push them
+  to auth?
+
+✻ Baked for 6s · done Sunday 23:32
+
+❯ the current limit on the login time is 8 hours. How much could I extend that  
+  too?                                                                          
+
+● Technically you could make it about 400 days, which is the most Chrome (and
+  now most browsers) will keep a cookie. Nothing in the code limits it. The
+  setting is $SESSION_HOURS in web/Auth.pm.
+
+  What really limits it is what a stolen cookie could do:
+
+  - A stolen cookie works until it expires. Logging out only deletes the cookie
+    in your own browser. I'd fixed deleting a user, which now ends their logins
+    at once, but a password change doesn't end existing logins.
+  - Over plain HTTP, the cookie can be copied in transit. On public Wi-Fi, for
+    example, anyone watching the network could pick it up, and a longer login
+    gives them longer to use it.
+  - Emergency logout for everyone: delete .htsecret and run adduser.pl again to
+    create a new one. Every existing login stops working.
+
+  My suggestion: for a personal tracker on a home network, 30 days (720 hours)
+  is a sensible balance. A few months is fine if you mainly use your own devices
+  at home. If the site is reachable from the internet over plain HTTP, I'd keep
+  it short, or add HTTPS first.
+
+  One detail: the login bar shows "Your login lasts N hours", which would read
+  oddly as "720 hours". If you choose a longer time, I can make it say "30 days"
+  instead.
+
+  Would you like me to change it? If so, to how long?
+
+✻ Crunched for 7s · done Sunday 23:33
+
+❯ Change it to 365 days and show it in days, but also, only allow logins from   
+  the local (192.168.0.0/255.255.255/0) network                                 
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The server sits at 192.168.0.100/24, so the local network is 192.168.0.0/24,
+  and I'm reading your 255.255.255/0 as 255.255.255.0. I'll make the check cover
+  being logged in at all, so a cookie taken at home won't work from outside. 
+  · summary
+
+● Bash(cd /disk1/home/amartin/git/WineTracker
+      python3 - <<'E'…)
+  ⎿  +# Logins only work from the home network ($LOCAL_NET): from anywhere
+     else nobody counts as
+     +# logged in, even with a valid cookie, and the Login button is not of
+     … +52 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to /disk1/home/amartin/git/WineTracker
+  ⎿  Updated web/Auth.pm +28 -5
+      24  # and the folder is public. Anyone who could download .htsecret
+           could log in as anybody.
+      25  # Removing a user from the file logs them out straight away.
+      26  #
+      27 +# Logins only work from the home network ($LOCAL_NET): from any
+         +where else nobody counts as                                    
+      28 +# logged in, even with a valid cookie, and the Login button is 
+         +not offered.                                                   
+      29 +#                                                              
+      30  # The cookie holds   username|expiry|signature   where the sign
+          ature is an HMAC-SHA256 of the
+      31  # first two parts made with the secret, so it cannot be forged 
+          or edited without the secret.
+      32  use strict;
+     ...
+      45      return $s;
+      46  }
+      47 
+      45 -our @EXPORT_OK = qw(logged_in require_login check_password logi
+         -n_cookie logout_cookie login_button);                          
+      48 +our @EXPORT_OK = qw(on_local_network logged_in require_login ch
+         +eck_password login_cookie logout_cookie login_button);         
+      49 
+      50  # ---- settings -----------------------------------------------
+          ----------------------------
+      51  my $HERE = dirname(abs_path(__FILE__));
+               # the folder this module is in
+      52  our $PASSWD_FILE   = $ENV{WINE_PASSWD} // "$HERE/.htpasswd";
+               # username:hash lines
+      53  our $SECRET_FILE   = $ENV{WINE_SECRET} // "$HERE/.htsecret";
+               # random text, made by adduser.pl
+      54  our $COOKIE_NAME   = 'wine_auth';
+      52 -our $SESSION_HOURS = 8;                                        
+         -      # how long a login lasts                                 
+      55 +our $SESSION_DAYS  = 365;                                      
+         +      # how long a login lasts                                 
+      56 +our $LOCAL_NET     = qr/^192\.168\.0\.(?:25[0-5]|2[0-4][0-9]|1?
+         +[0-9]?[0-9])\z/;  # 192.168.0.0/24                             
+      57 
+      58  my $USER_RE = qr/^[A-Za-z0-9_.@-]{1,32}$/;
+      59  # Used to spend the same time on an unknown username as on a wr
+          ong password.
+     ...
+      84      return $dir =~ m{^/[A-Za-z0-9_.~/-]*\z} ? $dir : '/';
+      85  }
+      86 
+      87 +# True if the visitor is on the home network. REMOTE_ADDR is se
+         +t by Apache from the                                           
+      88 +# connection itself, so it cannot be faked by the browser (unli
+         +ke X-Forwarded-For).                                           
+      89 +sub on_local_network {                                         
+      90 +    my $ip = $ENV{REMOTE_ADDR} // '';                          
+      91 +    $ip =~ s/^::ffff://i;                                # IPv4
+         + address written as IPv6                                       
+      92 +    return $ip =~ $LOCAL_NET ? 1 : 0;                          
+      93 +}                                                              
+      94 +                                                               
+      95  sub _https { return (($ENV{HTTPS} // '') =~ /^(on|1)$/i || ($EN
+          V{REQUEST_SCHEME} // '') eq 'https') ? 1 : 0 }
+      96 
+      97  # ---- the password file --------------------------------------
+          ----------------------------
+     … +46 lines (ctrl+o to expand)
+  ⎿  Updated web/login.cgi +3 -1
+       7  use FindBin;
+       8  use lib $FindBin::Bin;
+       9  use CGI;
+      10 -use Auth qw(check_password login_cookie logout_cookie);        
+      10 +use Auth qw(on_local_network check_password login_cookie logout
+         +_cookie);                                                      
+      11 
+      12  my $q = CGI->new;
+      13 
+     ...
+      38      redirect($back, logout_cookie());
+      39  }
+      40 
+      41 +redirect($back) unless on_local_network();          # logins on
+         +ly from the home network                                       
+      42 +                                                               
+      43  my ($user, $pass) = (scalar $q->param('username'), scalar $q->p
+          aram('password'));
+      44  if (check_password($user, $pass)) {
+      45      redirect($back, login_cookie($user));
+
+● The local remove test returned "400 Bad Request" because my test sent the
+  wrong body length. I'll rerun it with a read-only database connection, so
+  nothing can actually be written.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Logins now last 365 days and only work from your home network
+  (192.168.0.0/24). Nothing is committed or deployed yet.
+
+  - Login length: the cookie lasts 365 days, and the bar says "Your login lasts
+    365 days".
+  - Home network only: the check covers being logged in at all, not just
+    entering the password. So a cookie collected at home won't work from
+    outside, even though it lasts a year.
+  - Away from home: the bar shows "Log in — Only available on the home network"
+    with no form, and Remove is greyed out. remove.cgi refuses as well.
+
+  I tested addresses on and off the network. Only 192.168.0.x addresses could
+  log in; 192.168.1.5, 10.0.0.1 and outside addresses were refused. The same
+  cookie works from 192.168.0.5 but not from 81.2.3.4. For the remove test I
+  used a read-only database connection. From home it got as far as the database
+  and then failed on the read-only setting, which shows the login check let it
+  through; from outside it was refused outright. Nothing was written: drunk is
+  still empty.
+
+  Check after deploying: the check relies on the visitor's address as Apache
+  sees it. Some routers make port-forwarded visits from the internet appear to
+  come from the router itself, at an address like 192.168.0.1. If yours does,
+  outside visitors would count as local. Once deployed, open the site from your
+  phone with Wi-Fi off. If the bar says "Only available on the home network",
+  you're fine.
+
+  Logins from the server itself: visiting the site from the server with
+  localhost counts as outside, because the address is 127.0.0.1. Using
+  192.168.0.100 from the server works.
+
+  These changes are waiting alongside the greyed-out button and the "Remove a
+  bottle" text. Shall I commit them all and push them to auth?
+
+✻ Worked for 52s · done Sunday 23:36
+
+❯ I am using my phone over 5G (wifi is switched off), but it is still allowing  
+  me to log in                                                                  
+
+● I'll check whether the new code is actually what the server is running.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● You're right, the check isn't working. The new code was deployed at 23:40, so
+  this isn't an old version. The likely cause is what I warned about: your
+  router makes visits from the internet look as if they come from inside your
+  network.
+
+  Your router is 192.168.0.1. When it passes an outside visit on to the server,
+  many routers replace the visitor's real address with their own. Apache then
+  sees 192.168.0.1, which is inside 192.168.0.0/24, so the 5G phone counts as
+  local.
+
+  I can't confirm this myself, because I don't have permission to read Apache's
+  logs. Please try a login from the phone over 5G again, then run this here:
+
+  ! sudo tail -5 /var/log/httpd/access_log
+
+  The first thing on each line is the address Apache saw. Then:
+
+  - If it's 192.168.0.1: I'll treat the router's own address as outside. This is
+    a one-line change. Wi-Fi devices have their own addresses (like
+    192.168.0.23), so they will still count as local.
+  - If it's another 192.168.0.x address: something else on your network is
+    passing visits on, such as a proxy, and I'll need to look at that machine's
+    setup.
+  - If it's your phone's real 5G address: the problem is elsewhere, and I'll dig
+    further.
+
+  Until this is fixed, the phone you just logged in with holds a 365-day login
+  that works from anywhere. Anyone outside who knows a password can also log in.
+  After the fix, the phone's login will stop working outside your network
+  straight away, with no need to log out.
+
+✻ Brewed for 21s · done Sunday 23:41
+
+❯ The reason is that all external internet access runs through a proxy          
+  (proxy.stagleys.co.uk, on 192.168.0.200). Consequently the web server is      
+  seeing a local network address which also needs to be blocked. Ensure that    
+  this blocking ability and necessary parameters are set through options in a   
+  config file.                                                                  
+
+● I'll put the settings in web/config.pm, which already holds the database
+  settings and is loaded by every script.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd /disk1/home/amartin/git/WineTracker
+      cat > web/config.pm <<'E'…)
+  ⎿  Auth.pm syntax OK
+     login.cgi syntax OK
+     == config.pm as written (days=365)
+     … +23 lines (ctrl+o to expand)
+  ⎿  Updated web/config.pm +15
+       2  $config::dbname = "winetracker";
+       3  $config::dbhost = "db";
+       4  $config::dbsource = "dbi:Pg:dbname=$dbname;host=$dbhost";
+       5 +                                                               
+       6 +# ---- Login settings (used by Auth.pm) -----------------------
+         +-----------------------                                        
+       7 +# How many days a login lasts                                  
+       8 +$config::loginDays = 365;                                      
+       9 +                                                               
+      10 +# 1 = logins only work from the networks listed in loginNetwork
+         +s; 0 = from anywhere                                           
+      11 +$config::loginLocalOnly = 1;                                   
+      12 +                                                               
+      13 +# The home network(s), as address/prefix length (192.168.0.0/24
+         + = 192.168.0.0-255)                                            
+      14 +@config::loginNetworks = ('192.168.0.0/24');                   
+      15 +                                                               
+      16 +# Addresses that can never log in, even inside loginNetworks. L
+         +ist the proxy here:                                            
+      17 +# all visits from the internet arrive through it, so they look 
+         +local.                                                         
+      18 +@config::loginBlocked = ('192.168.0.200');     # proxy.stagleys
+         +.co.uk                                                         
+      19 +                                                               
+      20  1;
+  ⎿  Updated web/Auth.pm +47 -14
+      24  # and the folder is public. Anyone who could download .htsecret
+           could log in as anybody.
+      25  # Removing a user from the file logs them out straight away.
+      26  #
+      27 -# Logins only work from the home network ($LOCAL_NET): from any
+         -where else nobody counts as                                    
+      28 -# logged in, even with a valid cookie, and the Login button is 
+         -not offered.                                                   
+      27 +# Where logins work from, and how long they last, are set in co
+         +nfig.pm (loginLocalOnly,                                       
+      28 +# loginNetworks, loginBlocked, loginDays). From anywhere else n
+         +obody counts as logged in,                                     
+      29 +# even with a valid cookie, and the Login button is not offered
+         +. If those settings are                                        
+      30 +# missing or wrong, nobody can log in (and the reason goes to t
+         +he web server's error log).                                    
+      31  #
+      32  # The cookie holds   username|expiry|signature   where the sign
+          ature is an HMAC-SHA256 of the
+      33  # first two parts made with the secret, so it cannot be forged 
+          or edited without the secret.
+     ...
+      38  use Digest::SHA qw(hmac_sha256_hex);
+      39  use File::Basename qw(dirname);
+      40  use Cwd qw(abs_path);
+      41 +use config;                                                    
+      42 
+      43  # Escape anything that came from the database (or the URL) befo
+          re it goes into HTML.
+      44  sub h {
+     ...
+      48      return $s;
+      49  }
+      50 
+      48 -our @EXPORT_OK = qw(on_local_network logged_in require_login ch
+         -eck_password login_cookie logout_cookie login_button);         
+      51 +our @EXPORT_OK = qw(login_allowed_here logged_in require_login 
+         +check_password login_cookie logout_cookie login_button);       
+      52 
+      53  # ---- settings -----------------------------------------------
+          ----------------------------
+      54  my $HERE = dirname(abs_path(__FILE__));
+               # the folder this module is in
+      55  our $PASSWD_FILE   = $ENV{WINE_PASSWD} // "$HERE/.htpasswd";
+               # username:hash lines
+      56  our $SECRET_FILE   = $ENV{WINE_SECRET} // "$HERE/.htsecret";
+               # random text, made by adduser.pl
+      57  our $COOKIE_NAME   = 'wine_auth';
+      55 -our $SESSION_DAYS  = 365;                                      
+         -      # how long a login lasts                                 
+      56 -our $LOCAL_NET     = qr/^192\.168\.0\.(?:25[0-5]|2[0-4][0-9]|1?
+         -[0-9]?[0-9])\z/;  # 192.168.0.0/24                             
+      58 +our $SESSION_DAYS  = ($config::loginDays // '') =~ /^[1-9][0-9]
+         +{0,4}\z/ ? $config::loginDays : 1;   # how long a login lasts  
+      59 
+      60  my $USER_RE = qr/^[A-Za-z0-9_.@-]{1,32}$/;
+      61  # Used to spend the same time on an unknown username as on a wr
+          ong password.
+     ...
+       86      return $dir =~ m{^/[A-Za-z0-9_.~/-]*\z} ? $dir : '/';
+       87  }
+       88 
+       87 -# True if the visitor is on the home network. REMOTE_ADDR is s
+          -et by Apache from the                                         
+     … +71 lines (ctrl+o to expand)
+  ⎿  Updated web/login.cgi +2 -2
+       7  use FindBin;
+       8  use lib $FindBin::Bin;
+       9  use CGI;
+      10 -use Auth qw(on_local_network check_password login_cookie logout
+         -_cookie);                                                      
+      10 +use Auth qw(login_allowed_here check_password login_cookie logo
+         +ut_cookie);                                                    
+      11 
+      12  my $q = CGI->new;
+      13 
+     ...
+      38      redirect($back, logout_cookie());
+      39  }
+      40 
+      41 -redirect($back) unless on_local_network();          # logins on
+         -ly from the home network                                       
+      41 +redirect($back) unless login_allowed_here();        # see the l
+         +ogin settings in config.pm                                     
+      42 
+      43  my ($user, $pass) = (scalar $q->param('username'), scalar $q->p
+          aram('password'));
+      44  if (check_password($user, $pass)) {
+
+● The address rules behave as intended. As a last check I'll run the login
+  script itself from the proxy's address and from a home address.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I've fixed the proxy problem, and the login rules are now set in
+  web/config.pm. The live site still lets internet visitors log in until you run
+  make in web/. I haven't deployed it, and nothing is committed.
+
+  The new settings in config.pm:
+  $config::loginDays      = 365;                 # how long a login lasts
+  $config::loginLocalOnly = 1;                   # 1 = home network only, 0 = 
+  from anywhere
+  @config::loginNetworks  = ('192.168.0.0/24');  # the home network(s)
+  @config::loginBlocked   = ('192.168.0.200');   # proxy.stagleys.co.uk – never 
+  allowed
+  A blocked address is refused even when loginLocalOnly is 0. You can list more
+  than one network or blocked address, and each entry can be a single address or
+  an address range like 192.168.0.0/24.
+
+  If a setting is missing or mistyped, nobody can log in, and the reason is
+  written to Apache's error log. I set it up this way so a typo can't quietly
+  open the site to the internet.
+
+  Testing: I checked each rule with temporary files.
+  - Allowed: home addresses such as 192.168.0.5.
+  - Refused: the proxy (192.168.0.200), other networks and outside addresses.
+  - With loginLocalOnly set to 0: anyone can log in except the proxy.
+  - Settings mistakes: a typo, or an empty network list, means nobody can log
+    in.
+  - login.cgi: it refused a login from the proxy's address and accepted one from
+    192.168.0.23, with a 365-day cookie.
+
+  After deploying:
+  - The phone's 365-day login stops working through the proxy straight away.
+    Over 5G it should now show "Only available on the home network".
+  - Use the server's local address from home. If your phone on Wi-Fi uses the
+    public name home.stagleys.co.uk and that name leads to the proxy, the visit
+    counts as outside. A local address, like 192.168.0.100/winetracker/, avoids
+    that.
+
+  Readable files: config.pm can be downloaded from the web like the other .pm
+  and .sql files, so anyone can see your network ranges and the proxy's address.
+  There are no passwords in it. If you'd rather keep these files private, I can
+  add a rule to .htaccess so Apache refuses .pm and .sql files.
+
+  Shall I commit all the pending changes (proxy fix, 365 days, greyed-out
+  button, "Remove a bottle") and push them to auth?
+
+✻ Sautéed for 1m 2s · done Sunday 23:45
+
+❯ yes                                                                           
+
+● Bash(cd /disk1/home/amartin/git/WineTracker
+      A='Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>'…)  ⎿  To github.com:AndrewCRMartin/WineTracker.git
+        084e9da..39a0287  auth -> auth
+     39a0287 Login settings in config.pm: 365-day logins, home network only
+     … +15 lines (ctrl+o to expand)
+  ⎿  Deleted claude/.#notes.md -1
+      1 -amartin@home.stagleys.co.uk.3540655:1794220698                  
+        \ No newline at end of file
+  ⎿  Deleted claude/#notes.md# -47
+       1 -                                                               
+       2 -examine the WineTracker repository that we are now in. Elements
+         - of this have been written by Claude and used as ideas for what
+         - was written by me. The auth code was                          
+       3 -  wrtitten recently by you and has not, as yet been integrated 
+         -at all. Do not do anything to the code yet                     
+       4 -                                                               
+       5 -Fix the adduser.pl and SQL injection problems                  
+       6 -                                                               
+       7 -Add a full-width login button to the web page above the large b
+         -rowse buttons. At the moment this should have a null action ass
+         -ociated with it                                                
+       8 -                                                               
+       9 -fix the order in create.sql and drop.sql, and add the missing G
+         -RANT                                                           
+      10 -                                                               
+      11 -use psql to create the drunk table and grant public access     
+      12 -                                                               
+      13 -On the wine page (wine.tt), add a button under the 'In Stock' b
+         -utton called 'Remove'. This button should run a Perl CGI script
+         - that:                                                         
+      14 -(1) uses the 'collectionid' ('$wineid' in 'wine.tt') to increme
+         -nt the 'bottles' value in the 'drunk' table. If the 'collection
+         -id' is not present in the 'drunk' table,                       
+      15 -  insert it as a new tuple first (2) Grant permission for the w
+         -eb user ('apache') to do inserts and updates on the 'drunk' tab
+         -le. (3) The button should not open a new page.                 
+      16 -  (4) The display of the number of bottles (the 'In stock' valu
+         -e: $data{'Bottles'}) should be updated. (4) Wherever the number
+         - of bottles 'In stock' is displayed, this                      
+      17 -  should be the number of bottles in the 'collection' table min
+         -us the number in the 'drunk' table.                            
+      18 -                                                               
+      19 -                                                               
+      20 - /export                                                       
+      21 -                                                               
+      22 -Connect the login button to the auth code                      
+      23 -                                                               
+      24 -The web directory is /home/httpd/html/ - all files here are acc
+         -essible to the outside world including /home/httpd/html/winetra
+         -cker/ which is where this software is installed. /var/www is no
+         -t used on this system and where it is installed by the Makefile
+         -. The passwd and secret files can also live in this directory. 
+      25 -                                                               
+      26 -On the 'wine.tt' page when not logged in, rather than 'Log in t
+         -o remove bottles', display the 'Remove' button but grey it out 
+      27 -                                                               
+      28 -Change the text of the 'Remove' button to read 'Remove a bottle
+         -'                                                              
+      29 -                                                               
+      30 -Change the login time from 8 hours to 365 days and show it in d
+         -ays, but also, only allow logins from the local (192.168.0.0/25
+         -5.255.255/0) network                                           
+      31 -                                                               
+      32 -That didn't work becasue all external internet access runs thro
+         -ugh a proxy (proxy.stagleys.co.uk, on 192.168.0.200). Consequen
+         -tly the web server is seeing a local network address which also
+         - needs to be blocked. Ensure that this blocking ability and nec
+         -essary parameters are set through options in a config file.    
+      33 -                                                               
+      34 ----------------------------------------------------------------
+         --------                                                        
+      35 -                                                               
+      36 -Todo                                                           
+      37 -====                                                           
+      38 -                                                               
+      39 ----------------------------------------------------------------
+         --------                                                        
+      40 -Setup                                                          
+     … +7 lines (ctrl+o to expand)
+
+● I committed everything in two commits and pushed them to origin/auth:
+
+  - dc71922: Remove button greyed out when not logged in, and now reads "Remove
+    a bottle"
+  - 39a0287: login settings in config.pm: 365-day logins, home network only,
+    proxy blocked
+
+  I left out your edits to claude/notes.md and the untracked db/test.csv. The
+  Emacs temporary files have gone.
+
+  The live site still lets internet visitors log in through the proxy until you
+  run make in web/. After that, check from the phone over 5G that the bar says
+  "Only available on the home network".
+
+✻ Brewed for 10s · done Sunday 23:46
+
+※ recap: You're adding a login to Wine Tracker so only you can remove bottles, and the home-network-only login with the proxy blocked is committed and pushed. Next, run make in web/, then check from your phone over 5G that logging in is refused.
+
+❯ Change the link from the 'Statistics' button to a new CGI-based web page (as  
+  a '.tt' file) following the style of the 'wine.tt'                            
+
+● I'll start with the wine page's styles and the data available.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● The collection holds 732 bottles across 297 wines, worth about £9,200 at
+  purchase, so I'll show bottles and purchase value by type, status, region,
+  vintage and size. I'm also adding the new page to web/Makefile and leaving
+  your edits to it as they are. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+∷ Interrupted · What should Claude do instead?
+
+❯ I don't want you to populate the page as yet - just create the styled page    
+  with a title                                                                  
+
+● Bash(cd /disk1/home/amartin/git/WineTracker
+      cat > web/stats.tt <<'E'…)
+  ⎿  diff --git a/.gitignore b/.gitignore
+     index e7084ce..bd98c9c 100644
+     --- a/.gitignore
+     … +51 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to /disk1/home/amartin/git/WineTracker
+  ⎿  Created web/stats.tt +37
+       1 +#!/usr/bin/perl                                                
+       2 +# Statistics: quantities and values for the collection (content
+         + still to come)                                                
+       3 +use strict;                                                    
+       4 +use FindBin qw( $RealBin );                                    
+       5 +use lib $RealBin;                                              
+       6 +use CGI;                                                       
+       7 +                                                               
+       8 +my $cgi = new CGI;                                             
+       9 +print $cgi->header();                                          
+      10 +                                                               
+      11 +PrintHeader();                                                 
+      12 +                                                               
+      13 +print <<__EOF;                                                 
+      14 +<div class="wrap">                                             
+      15 +<div class="top">                                              
+      16 +    <h1>Statistics</h1>                                        
+      17 +    <a class="back" href="#" onclick="window.history.back();">G
+         +o back</a>                                                     
+      18 +</div>                                                         
+      19 +__EOF                                                          
+      20 +                                                               
+      21 +PrintFooter();                                                 
+      22 +                                                               
+      23 +sub PrintHeader                                                
+      24 +{                                                              
+      25 +    print <<__EOF;                                             
+      26 +    [% INCLUDE "header.tt" css='wine.css' %]                   
+      27 +__EOF                                                          
+      28 +}                                                              
+      29 +                                                               
+      30 +sub PrintFooter                                                
+      31 +{                                                              
+      32 +    print <<__EOF;                                             
+      33 +</div>                                                         
+      34 +</body>                                                        
+      35 +</html>                                                        
+      36 +__EOF                                                          
+      37 +}                                                              
+  ⎿  Updated web/navbar.tt +1 -1
+       5      <li class="navfont [% searchactive %]"><a href='./search.cg
+          i'>Search</a></li>
+       6      <li class="navfont [% regionsactive %]"><a href='./listregi
+          ons.cgi'>Region</a></li>
+       7      <li class="navfont [% inbondactive %]"><a href='./scrollabl
+          e.cgi'>In-bond</a></li>
+       8 -    <li class="navfont [% statsactive %]"><a href='./scrollable
+         -.cgi'>Statistics</a></li>                                      
+       8 +    <li class="navfont [% statsactive %]"><a href='./stats.cgi'
+         +>Statistics</a></li>                                           
+       9      <li class="navfont [% allactive %]"><a href='./scrollable.c
+          gi'>Everything</a></li>
+      10    </ul>
+      11  </div>
+  ⎿  Updated web/index.tt +1 -1
+      48          </button>
+      49 
+      50          <button class="tile t-status"
+      51 -                onclick="window.location.href='./scrollable.cgi
+         -'">                                                            
+      51 +                onclick="window.location.href='./stats.cgi'">  
+      52            <span class="t">Statistics</span>
+      53            <span class="v">Quantities and values</span>
+      54            <span class="trio" aria-hidden="true">
+  ⎿  Updated web/Makefile +4 -1
+      1  DEST=/home/httpd/html/winetracker
+      2  INCLUDES=header.tt footer.tt svg.tt navbar.tt
+      3  TARGETS=index.cgi listregions.cgi region.cgi scrollable.cgi \
+      4 -        wine.cgi price.cgi search.cgi                           
+      4 +        wine.cgi price.cgi search.cgi stats.cgi                 
+      5 
+      6  all :   $(TARGETS)
+      7 
+     ...
+      36  wine.cgi : wine.tt $(INCLUDES)
+      37          tpage $< >$@
+      38 
+      39 +stats.cgi : stats.tt $(INCLUDES)                               
+      40 +        tpage --define statsactive='active' $< >$@             
+      41 +                                                               
+      42  clean :
+      43          rm $(TARGETS)
+  ⎿  Updated .gitignore +1
+      5  wine.cgi
+      6  price.cgi
+      7  search.cgi
+      8 +stats.cgi                                                       
+
+  Read 1 file (ctrl+o to expand)
+
+● I've created the Statistics page: a title and a "Go back" button, styled like
+  the wine page and using wine.css. Both the Statistics button on the home page
+  and the Statistics link in the navigation bar now go to it, and the navigation
+  link is highlighted on that page.
+
+  - New file: web/stats.tt, which builds stats.cgi. It doesn't touch the
+    database yet.
+  - Links: updated in web/index.tt and web/navbar.tt.
+  - Makefile and .gitignore: stats.cgi added, keeping your changes, so make then
+    make install builds and copies it.
+
+  I checked that the page compiles and rendered it in Chrome.
+
+  Since your Makefile no longer creates the index.html redirect, a stale copy in
+  web/ gets copied by make install's cp *.html for now. Once that copy is
+  removed, Apache will fall back to index.cgi, which comes after index.html in
+  your DirectoryIndex list. make install would then stop with an error, because
+  cp *.html finds nothing to copy.
+
+  Nothing is committed or deployed. The uncommitted Makefile changes include
+  your own edits as well as mine. Shall I commit them together with the
+  Statistics page and push to auth?
+
+✻ Brewed for 19s · done 0:08
+
+❯ I have removed the stale index.html file and fixed the Makefile               
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The Makefile fix is in: install no longer copies HTML, and the stale
+  index.html is gone from the live site. Next I'll confirm Apache serves the
+  home page for the bare folder address. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Both fixes are in place.
+
+  - Home page: with the stale index.html gone, the bare folder address
+    /winetracker/ now serves the home page from index.cgi.
+  - Makefile: make install now copies scripts, modules, SQL files, CSS and
+    .htaccess, and no HTML files. The two leftover test pages in web/
+    (test.html, x.html) no longer get deployed.
+  - Statistics page: it gives "404 Not Found" on the live site because it hasn't
+    been installed yet. make && make install will deploy it.
+
+  Ready to commit:
+  - web/stats.tt (the new page)
+  - web/index.tt and web/navbar.tt (the new links)
+  - web/Makefile (your fixes and the new page)
+  - .gitignore
+  - web/scrollable.cgi, which make regenerated with the new Statistics link, as
+    it is tracked
+
+  I'd leave out your claude/notes.md edits, db/test.csv and the new
+  web/scrollable.tt.works, which looks like your own backup copy.
+
+  Shall I commit these and push them to auth?
+
+✻ Baked for 11s · done 0:12
+
+❯ Always include my claude/notes.md                                             
+
+  Pushed to auth, wrote 1 memory (ctrl+o to expand)
+
+● I committed the Statistics page together with your claude/notes.md as cfe907c
+  and pushed it to origin/auth. From now on I'll always include claude/notes.md
+  in commits; I've saved that as a standing rule.
+
+  The commit has the new page, the links from the home page and navigation bar,
+  your Makefile fixes, .gitignore, and the regenerated scrollable.cgi. I left
+  out db/test.csv and web/scrollable.tt.works.
+
+  The Statistics page goes live when you run make && make install in web/.
+
+✻ Cooked for 13s · done 0:12
+
+❯ On the statistics page, use                                                   
+   the database. Each graphic should be encoded by its own subroutine:          
+  (1) A pie chart by number of different wines from each region                 
+  (2) A pie chart by number of bottles from each region                         
+  (3) A pie chart by number of different wines for each wine type               
+  (4) A pie chart by number of bottles for each wine type                       
+  (5) A pie chart by number of bottles 'in bond', 'at home' and 'other storage' 
+  (6) A pie chart by value (number of bottles multiplied by price) for 'in      
+  bond', 'at home' and 'other storage'                                          
+  (7) A histogram showing the distribution of the number of bottles stored at   
+  home in £5 price bands                                                        
+  (8) A histogram showing the distribution of the number of bottles stored      
+  elsewhere in £5 price bands                                                   
+
+● Skill(dataviz)
+  ⎿  Loaded skill
+
+  Ran 1 shell command (ctrl+o to expand)
+
+∷ Interrupted · What should Claude do instead?
+
+❯ On the statistics page, use                                                   
+   the D3 library to create the following graphics on that statistics page      
+  using data obtained from the database. Each graphic should be encoded by its  
+  own subroutine:                                                               
+  (1) A pie chart by number of different wines from each region                 
+  (2) A pie chart by number of bottles from each region                         
+  (3) A pie chart by number of different wines for each wine type               
+  (4) A pie chart by number of bottles for each wine type                       
+  (5) A pie chart by number of bottles 'in bond', 'at home' and 'other storage' 
+  (6) A pie chart by value (number of bottles multiplied by price) for 'in      
+  bond', 'at home' and 'other storage'                                          
+  (7) A histogram showing the distribution of the number of bottles stored at   
+  home in £5 price bands                                                        
+  (8) A histogram showing the distribution of the number of bottles stored      
+  elsewhere in £5 price bands                                                   
+
+● D3 will come from a CDN, the same way the site already loads its fonts. First
+  I'll check the CDN is reachable and look at the data each chart needs.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now I'll check the chart colours against the page's card backgrounds, in light
+  and dark mode.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The default colours pass every hard check, but four are low-contrast on white,
+  so each pie gets a legend table. I'm limiting the region pies to the 7
+  largest plus "Other" and keeping colours matched across paired charts next. 
+  · summary
+
+● Bash(cd /disk1/home/amartin/git/WineTracker
+      cat > web/stats.tt <<'EOF'…)
+  ⎿  stats.cgi syntax OK
+     8
+     class="v">Wines by region class="v">Bottles by region class="v">Wines
+     … +6 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to /disk1/home/amartin/git/WineTracker
+  ⎿  Updated web/stats.tt +341 -1
+       1  #!/usr/bin/perl
+       2 -# Statistics: quantities and values for the collection (content
+         - still to come)                                                
+       2 +# Statistics: quantities and values for the collection, drawn w
+         +ith D3 (https://d3js.org).                                     
+       3 +# Each chart has its own subroutine, which reads its data from 
+         +the database and prints a                                      
+       4 +# card with the chart's data and a legend or table (so the figu
+         +res can be read without                                        
+       5 +# the chart). The D3 code that draws the charts is printed once
+         +, at the end.                                                  
+       6  use strict;
+       7  use FindBin qw( $RealBin );
+       8  use lib $RealBin;
+       9  use CGI;
+      10 +use DBI;                                                       
+      11 +use JSON::PP;                                                  
+      12 +use config;                                                    
+      13 
+      14 +my $D3 = 'https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js'
+         +;                                                              
+      15 +                                                               
+      16 +# Bottles still in stock: the collection minus what has been dr
+         +unk                                                            
+      17 +my $STOCK = q{(SELECT c.*, c.bottles - COALESCE((SELECT SUM(d.b
+         +ottles) FROM drunk d                                           
+      18 +                                                 WHERE d.collec
+         +tionid = c.collectionid), 0) AS remaining                      
+      19 +               FROM collection c) s};                          
+      20 +my $MAX_SLICES = 7;              # biggest slices shown in a pi
+         +e; the rest are added up as 'Other'                            
+      21 +my $BAND       = 5;              # width of the price bands in 
+         +the histograms (pounds)                                        
+      22 +                                                               
+      23  my $cgi = new CGI;
+      24  print $cgi->header();
+      25 +$::dbh = DBI->connect($config::dbsource);                      
+      26 
+      27  PrintHeader();
+      28 
+     ...
+       32      <h1>Statistics</h1>
+       33      <a class="back" href="#" onclick="window.history.back();">
+           Go back</a>
+       34  </div>
+       35 +                                                              
+       36 +<h2>By region</h2>                                            
+       37 +<div class="charts">                                          
+       38  __EOF
+       39 +PieWinesByRegion();                                           
+       40 +PieBottlesByRegion();                                         
+       41 +print "</div>\n\n<h2>By type</h2>\n<div class=\"charts\">\n"; 
+       42 +PieWinesByType();                                             
+     … +323 lines (ctrl+o to expand)
+  ⎿  Updated web/wine.css +39
+       96  }
+       97 
+       98 
+       99 +                                                              
+      100 +/* ---- statistics page (stats.tt) ---- */                    
+      101 +/* Chart colours: a validated categorical palette, with its ow
+          +n steps for dark mode */                                      
+      102 +:root{--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5
+          +:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s-other:#a3979c}         
+      103 +@media (prefers-color-scheme:dark){:root:not([data-theme="ligh
+          +t"]){                                                         
+      104 +  --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e2
+          +4d8b;--s6:#0aac23;--s7:#9887ef;--s-other:#7d6b74}}            
+      105 +:root[data-theme="dark"]{--s1:#338ced;--s2:#e76624;--s3:#00a88
+          +8;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s-othe
+          +r:#7d6b74}                                                    
+      106 +.s-1{fill:var(--s1);background:var(--s1)}.s-2{fill:var(--s2);b
+          +ackground:var(--s2)}.s-3{fill:var(--s3);background:var(--s3)} 
+      107 +.s-4{fill:var(--s4);background:var(--s4)}.s-5{fill:var(--s5);b
+          +ackground:var(--s5)}.s-6{fill:var(--s6);background:var(--s6)} 
+      108 +.s-7{fill:var(--s7);background:var(--s7)}.s-other{fill:var(--s
+          +-other);background:var(--s-other)}                            
+      109 +.charts{display:grid;grid-template-columns:1fr 1fr;gap:12px}  
+      110 +.chart{margin:0;display:flex;flex-direction:column;gap:12px}  
+      111 +.chart figcaption{display:flex;flex-direction:column}         
+      112 +.chart figcaption .k{font-size:.82rem;text-transform:uppercase
+          +;letter-spacing:.08em;color:var(--muted);font-weight:600}     
+      113 +.chart figcaption .v{font:700 1.3rem/1.25 Fraunces,Georgia,ser
+          +if}                                                           
+      114 +.pie svg{display:block;width:100%;max-width:240px;margin:0 aut
+          +o}                                                            
+      115 +.hist svg{display:block;width:100%;height:auto}               
+      116 +.pie.failed,.hist.failed{color:var(--muted);font-size:.9rem}  
+      117 +.slice{stroke:var(--card);stroke-width:2px}                   
+      118 +.slice:hover{opacity:.85}                                     
+      119 +.bar{fill:var(--red)}                                         
+      120 +.hit{fill:transparent}                                        
+      121 +.hit:hover{fill:var(--ink);fill-opacity:.06}                  
+      122 +.grid line{stroke:var(--line)}                                
+      123 +.axis text{fill:var(--muted);font:.8rem Karla,sans-serif}     
+      124 +.axis line{stroke:var(--line)}                                
+      125 +.legend{width:100%;border-collapse:collapse;font-size:.92rem} 
+      126 +.legend td{padding:3px 0;border-top:1px solid var(--line)}    
+      127 +.legend td+td{text-align:right;padding-left:10px;white-space:n
+          +owrap;font-variant-numeric:tabular-nums}                      
+      128 +.legend .part td{color:var(--muted);font-size:.85rem;padding-l
+          +eft:22px;border-top:0}                                        
+      129 +.legend .part td+td{padding-left:10px}                        
+      130 +.legend .total td{font-weight:600}                            
+      131 +.sw{display:inline-block;width:12px;height:12px;border-radius:
+          +3px;margin-right:8px;vertical-align:-1px}                     
+      132 +.note{color:var(--muted);font-size:.9rem;margin:0}            
+      133 +.chart details summary{cursor:pointer;color:var(--muted);font-
+          +weight:600;font-size:.9rem}                                   
+      134 +.chart details table{margin-top:6px}                          
+      135 +.chart-tip{position:absolute;pointer-events:none;opacity:0;bac
+          +kground:var(--ink);color:var(--bg);                           
+     … +2 lines (ctrl+o to expand)
+  ⎿  (timeout 4m)
+
+  Ran 1 shell command (ctrl+o to expand)
+● All eight charts drew: 32 pie slices and 22 histogram bars. Now I'll look at
+  the screenshots.
+
+  Read 3 files, ran 1 shell command (ctrl+o to expand)
+
+● All eight charts render correctly, but the legend tables have heavy borders
+  from table.css and a long "Other" list, the value pie heading shows a literal
+  &times;, and the histogram axis labels are too small. · summary
+
+● Bash(cd /disk1/home/amartin/git/WineTracker; cat web/table.css
+      python3 - <<'E'…)
+  ⎿  .table-container {
+         max-height: calc(100vh - 155px); /* Set a max height for the scrol
+     lable area */
+     … +16 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to /disk1/home/amartin/git/WineTracker
+  ⎿  Updated web/stats.tt +12 -6
+      106      my $aRows = QueryPairs(qq{SELECT } . StorageSQL() . qq{, S
+           UM(s.remaining * s.price) FROM $STOCK
+      107                                WHERE s.remaining > 0 GROUP BY 1
+           });
+      108      my $nUnpriced = UnpricedBottles('1 = 1');
+      109 -    PrintPie('pie-value-storage', 'Value by storage', 'Bottles
+          - &times; price paid',                                         
+      109 +    PrintPie('pie-value-storage', 'Value by storage', 'Bottles
+          + times price paid',                                           
+      110               FoldSlices($aRows, StorageOrder()), 'money',
+      111               $nUnpriced ? "$nUnpriced bottles with no price ar
+           e not counted." : '');
+      112  }
+     ...
+      199          my $pc = $total ? sprintf('%.0f%%', 100 * $s->{value}
+           / $total) : '-';
+      200          print qq{    <tr><td><i class="sw s-$s->{slot}"></i>},
+            h($s->{label}), qq{</td><td>}, Amount($s->{value}, $unit),
+      201                qq{</td><td>$pc</td></tr>\n};
+      202 -        for my $p (@{ $s->{parts} // [] })     # what 'Other' 
+          -is made of                                                    
+      203 -        {                                                     
+      204 -            print qq{    <tr class="part"><td>}, h($p->{label}
+          -), qq{</td><td>}, Amount($p->{value}, $unit), qq{</td><td></td
+          -></tr>\n};                                                    
+      205 -        }                                                     
+      202      }
+      203      print qq{    <tr class="total"><td>Total</td><td>}, Amount
+           ($total, $unit), qq{</td><td></td></tr>\n},
+      204            qq{  </table>\n};
+      205 +    my ($other) = grep { $_->{parts} } @$aSlices;      # what 
+          +'Other' is made of, largest first                             
+      206 +    if ($other)                                               
+      207 +    {                                                         
+      208 +        print qq{  <details><summary>What is in &lsquo;Other&r
+          +squo;</summary><table class="legend">\n};                     
+      209 +        for my $p (sort { $b->{value} <=> $a->{value} || $a->{
+          +label} cmp $b->{label} } @{ $other->{parts} })                
+      210 +        {                                                     
+      211 +            print qq{    <tr><td>}, h($p->{label}), qq{</td><t
+          +d>}, Amount($p->{value}, $unit), qq{</td></tr>\n};            
+      212 +        }                                                     
+      213 +        print qq{  </table></details>\n};                     
+      214 +    }                                                         
+      215      print qq{  <p class="note">}, h($note), qq{</p>\n} if $not
+           e;
+      216      print qq{</figure>\n};
+      217  }
+     ...
+      323    // ---- histograms
+      324    d3.selectAll('.hist').each(function () {
+      325      var el = this, data = JSON.parse(el.dataset.chart), band =
+            +el.dataset.band, max = +el.dataset.max;
+      320 -    var W = 640, H = 260, m = { top: 12, right: 8, bottom: 34,
+          - left: 40 };                                                  
+      326 +    var W = 440, H = 220, m = { top: 10, right: 6, bottom: 28,
+          + left: 34 };                                                  
+      327      var x = d3.scaleBand().domain(data.map(function (d) { retu
+           rn d.from; }))
+      328                .range([m.left, W - m.right]).paddingInner(0).pa
+           ddingOuter(0);
+      329      var y = d3.scaleLinear().domain([0, max || 1]).nice().rang
+           e([H - m.bottom, m.top]);
+  ⎿  Updated web/wine.css +3 -5
+      120  .hit{fill:transparent}
+      121  .hit:hover{fill:var(--ink);fill-opacity:.06}
+      122  .grid line{stroke:var(--line)}
+      123 -.axis text{fill:var(--muted);font:.8rem Karla,sans-serif}     
+      123 +.axis text{fill:var(--muted);font:12px Karla,sans-serif}      
+      124  .axis line{stroke:var(--line)}
+      125 -.legend{width:100%;border-collapse:collapse;font-size:.92rem} 
+      126 -.legend td{padding:3px 0;border-top:1px solid var(--line)}    
+      125 +.legend{width:100%;border-collapse:collapse;border:0;font-size
+          +:.92rem}                                                      
+      126 +.legend td{padding:3px 0;border:0;border-top:1px solid var(--l
+          +ine);background:none}                                         
+      127  .legend td+td{text-align:right;padding-left:10px;white-space:n
+           owrap;font-variant-numeric:tabular-nums}
+      128 -.legend .part td{color:var(--muted);font-size:.85rem;padding-l
+          -eft:22px;border-top:0}                                        
+      129 -.legend .part td+td{padding-left:10px}                        
+      128  .legend .total td{font-weight:600}
+      129  .sw{display:inline-block;width:12px;height:12px;border-radius:
+           3px;margin-right:8px;vertical-align:-1px}
+      130  .note{color:var(--muted);font-size:.9rem;margin:0}
+  ⎿  (timeout 5m)
+
+● The hover tooltip works ("Bordeaux, 113 wines (38%)"). Now the re-rendered
+  screenshots:
+
+  Read 4 files (ctrl+o to expand)
+
+● It works in light and dark mode. At phone width, though, the page scrolls
+  sideways, so I'll find which element is too wide.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The sideways scroll isn't from the charts: a bare test page shows the same
+  width, since headless Chrome won't go narrower than about 485 pixels, and the
+  chart cards fit. I'm checking the header and nav next. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The Statistics page now draws all eight charts with D3, using live data from
+  the database. Each chart has its own subroutine in web/stats.tt:
+
+  ┌───────────────────────────────┬─────────────────────────────────────────┐
+  │          Subroutine           │                  Chart                  │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ PieWinesByRegion,             │ (1), (2): wines and bottles by region   │
+  │ PieBottlesByRegion            │                                         │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ PieWinesByType,               │ (3), (4): wines and bottles by type     │
+  │ PieBottlesByType              │                                         │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ PieBottlesByStorage,          │ (5), (6): bottles and value at home, in │
+  │ PieValueByStorage             │  bond and in other storage              │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ HistogramAtHome,              │ (7), (8): bottles in £5 price bands     │
+  │ HistogramElsewhere            │                                         │
+  └───────────────────────────────┴─────────────────────────────────────────┘
+
+  All counts are bottles still in stock, so bottles marked as drunk are left
+  out. Each subroutine reads its own data and prints a card; the D3 code that
+  draws the charts is printed once at the end.
+
+  Choices to check:
+  - Regions: with 25 regions, the region pies show the 7 largest plus "Other
+    (18)". Under each legend there's a "What is in 'Other'" list with every
+    remaining region.
+  - Storage: "Other storage" means anything not at home or in bond, such as
+    tax-paid storage. There are no such bottles yet, so it shows 0.
+  - Value pie: 37 bottles have no price and aren't counted, which the card says.
+  - Histograms: the 28 unpriced bottles at home and 9 elsewhere aren't shown,
+    which the cards also say. Both histograms use the same price range and
+    height so they can be compared side by side.
+  - Figures without the charts: every pie has a legend table with counts and
+    percentages, and each histogram has a "Show as a table" option. If D3 can't
+    load, the page says so and the tables still work.
+  - Colours and hover: a region or type has the same colour in both of its pies,
+    and it works in dark mode too. Hovering a slice or bar shows its figure.
+
+  Data check: the figures are consistent with each other. There are 732 bottles
+  in total: 339 at home and 393 in bond. The two histograms show 311 + 28
+  unpriced at home and 384 + 9 elsewhere, which add up to the same 732.
+
+  External library: D3 7.9.0 is loaded from the jsDelivr CDN, the same way the
+  site already loads Google Fonts. If you'd rather not rely on an outside site,
+  I can save a copy of d3.min.js in web/ for make install to deploy.
+
+  The chart styles are at the end of web/wine.css. It isn't committed or
+  deployed yet. Shall I commit it, with your claude/notes.md, and push it to
+  auth?
+
+✻ Worked for 3m 22s · done 0:17
+
+※ recap: We're building out the WineTracker site, and the Statistics page now draws all eight D3 charts from the database, tested but not committed. Next is your go-ahead to commit it with claude/notes.md and push it to auth.
+
+❯ It is saying that D3 did not load even though there is an internet connection 
+
+● I'll check what's deployed, then test loading D3 the way a browser would.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+∷ Interrupted · What should Claude do instead?
+
+❯ Now it has decided to load OK. Let's keep a local copy and deploy it with the 
+  Makefile                                                                      
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Both CDNs serve an identical file. I'll add it to web/ with D3's licence,
+  point the page at it, and have make install copy .js files.
+
+● Bash(cd /disk1/home/amartin/git/WineTracker; D=$(ls -d
+      /tmp/claude-1100/s/755765660384/scratchpad/d3.* | tail -1)
+      cp $D/jsd.js web/d3.min.js; cp $D/LICENSE web/d3.LI…)
+  ⎿  +       cp *.js   $(DEST)
+     -# Statistics: quantities and values for the collection (content still
+      to come)
+     … +314 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to /disk1/home/amartin/git/WineTracker
+  ⎿  Created web/d3.LICENSE +13
+       1 +Copyright 2010-2023 Mike Bostock                               
+       2 +                                                               
+       3 +Permission to use, copy, modify, and/or distribute this softwar
+         +e for any purpose                                              
+       4 +with or without fee is hereby granted, provided that the above 
+         +copyright notice                                               
+       5 +and this permission notice appear in all copies.               
+       6 +                                                               
+       7 +THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL W
+         +ARRANTIES WITH                                                 
+       8 +REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MER
+         +CHANTABILITY AND                                               
+       9 +FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL
+         +, DIRECT,                                                      
+      10 +INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RE
+         +SULTING FROM LOSS                                              
+      11 +OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGL
+         +IGENCE OR OTHER                                                
+      12 +TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE O
+         +R PERFORMANCE OF                                               
+      13 +THIS SOFTWARE.                                                 
+  ⎿  Updated web/stats.tt +2 -1
+      1  #!/usr/bin/perl
+      2  # Statistics: quantities and values for the collection, drawn wi
+         th D3 (https://d3js.org).
+      3 +# D3 is served from this folder: d3.min.js is version 7.9.0 (lic
+        +ence in d3.LICENSE).                                            
+      4  # Each chart has its own subroutine, which reads its data from t
+         he database and prints a
+      5  # card with the chart's data and a legend or table (so the figur
+         es can be read without
+      6  # the chart). The D3 code that draws the charts is printed once,
+          at the end.
+     ...
+      12  use JSON::PP;
+      13  use config;
+      14 
+      14 -my $D3 = 'https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js'
+         -;                                                              
+      15 +my $D3 = 'd3.min.js';                                          
+      16 
+      17  # Bottles still in stock: the collection minus what has been dr
+          unk
+      18  my $STOCK = q{(SELECT c.*, c.bottles - COALESCE((SELECT SUM(d.b
+          ottles) FROM drunk d
+  ⎿  Updated web/Makefile +1
+      13          cp htaccess $(DEST)/.htaccess
+      14          cp *.sql  $(DEST)
+      15          cp *.css  $(DEST)
+      16 +        cp *.js   $(DEST)                                      
+      17 
+      18  index.cgi : index.tt $(INCLUDES)
+      19          tpage $< > $@
+  ⎿  … +1 file changed
+     web/d3.min.js
+
+● The diff spans the whole page because nothing is committed yet; the local-copy
+  change is only the d3 line and cp in the Makefile. The render test printed
+  nothing, so I'm rerunning it. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The page now uses a local copy of D3 and draws all eight charts from it: 32
+  pie slices and 22 histogram bars. The single "could not be drawn" match is the
+  fallback message inside the script, not an error.
+
+  - web/d3.min.js: D3 7.9.0, byte-for-byte identical from both jsDelivr and
+    unpkg.
+  - web/d3.LICENSE: D3's licence, which asks for its notice to be kept with
+    copies. It stays in the repository and isn't deployed.
+  - web/stats.tt: it loads d3.min.js from the same folder instead of the CDN.
+  - web/Makefile: make install now also copies *.js.
+
+  Visitors' browsers no longer need to reach an outside site for the charts, so
+  they no longer depend on getting through the proxy.
+
+  Run make && make install in web/ to deploy it. Nothing is committed yet. Shall
+  I commit the Statistics page, the D3 copy and the Makefile change, with your
+  claude/notes.md, and push them to auth?
+
+✻ Cogitated for 28s · done 0:49
+
+※ recap: We're building the WineTracker Statistics page, which now draws all eight D3 charts using a local copy of D3. Next, you deploy it with `make && make install` in `web/`, and tell me whether to commit and push it to `auth`.
+
+❯ change the colour scheme of the D3 charts - currently it is too vivid to go   
+  with the rest of the design. Also, for the 'wines by type' charts make the    
+  colours appropriate for the wine types:                                       
+  - Red    - Burgundy red                                                       
+  - White    - Very pale yellow (off-white)                                     
+  - Dessert    - Dark yellow                                                    
+  - Rose    - Pale pink                                                         
+  - Port    - Dark magenta                                                      
+  - Sparkling - Pale yellow                                                     
+    Remember not to let these colours be too garish.                            
+
+● I'll choose a muted palette that matches the site's colours, then check it
+  with the palette validator.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● The palette passes every check in light mode and all hard checks in dark mode,
+  with one colour-blind caveat on a single pair that the 2-pixel gaps cover.
+  Next I'm moving on to the wine-type colours. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The pale colours you asked for fail the lightness and contrast rules, so I'll
+  add fine outlines to the pies and rely on the legend table for figures. Red
+  and Port are too similar, so I'm shifting Port towards purple. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Every adjacent pair passes, but White and Sparkling are both pale yellows and
+  look too alike with full colour vision. I'm making Sparkling a bit more yellow
+  next. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The worst pair left is Red against Port, which don't touch in the pie and are
+  labelled in the legend. Every adjacent pair passes. I'll apply the colours
+  now.
+
+● Bash(cd /disk1/home/amartin/git/WineTracker
+      python3 - <<'E'…)
+  ⎿   web/Makefile |   1 +
+      web/stats.tt | 367 ++++++++++++++++++++++++++++++++++++++++++++++++++
+     ++++++++-
+     … +10 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to /disk1/home/amartin/git/WineTracker
+  ⎿  Updated web/wine.css +14 -4
+       98 
+       99 
+      100  /* ---- statistics page (stats.tt) ---- */
+      101 -/* Chart colours: a validated categorical palette, with its ow
+          -n steps for dark mode */                                      
+      102 -:root{--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5
+          -:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s-other:#a3979c}         
+      101 +/* Chart colours. --s1 ... --s7: a muted palette (berry, ochre
+          +, plum, blue, green, periwinkle,                              
+      102 +   terracotta) checked so that neighbouring slices can be told
+          + apart, also with colour-blindness.                           
+      103 +   --w-*: the colours of the wine types themselves. Dark mode 
+          +has its own steps of each. */                                 
+      104 +:root{--s1:#94475b;--s2:#b08d3f;--s3:#805592;--s4:#4fa2d0;--s5
+          +:#247448;--s6:#7f8dd2;--s7:#9f5b32;--s-other:#b5a9ae;         
+      105 +  --w-red:#7b1e3a;--w-white:#f1ecd8;--w-dessert:#b08a2e;--w-ro
+          +se:#e4b5bd;--w-port:#7c4178;--w-sparkling:#e6d07a}            
+      106  @media (prefers-color-scheme:dark){:root:not([data-theme="ligh
+           t"]){
+      104 -  --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e2
+          -4d8b;--s6:#0aac23;--s7:#9887ef;--s-other:#7d6b74}}            
+      105 -:root[data-theme="dark"]{--s1:#338ced;--s2:#e76624;--s3:#00a88
+          -8;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s-othe
+          -r:#7d6b74}                                                    
+      107 +  --s1:#ae5e72;--s2:#b08d3f;--s3:#986cab;--s4:#4fa2d0;--s5:#3f
+          +8c5e;--s6:#7f8dd2;--s7:#b97249;--s-other:#6e5d66;             
+      108 +  --w-red:#a02a4c;--w-white:#e6dfc6;--w-dessert:#a8862c;--w-ro
+          +se:#d6a2ac;--w-port:#a2649c;--w-sparkling:#d6be68}}           
+      109 +:root[data-theme="dark"]{--s1:#ae5e72;--s2:#b08d3f;--s3:#986ca
+          +b;--s4:#4fa2d0;--s5:#3f8c5e;--s6:#7f8dd2;--s7:#b97249;--s-othe
+          +r:#6e5d66;                                                    
+      110 +  --w-red:#a02a4c;--w-white:#e6dfc6;--w-dessert:#a8862c;--w-ro
+          +se:#d6a2ac;--w-port:#a2649c;--w-sparkling:#d6be68}            
+      111  .s-1{fill:var(--s1);background:var(--s1)}.s-2{fill:var(--s2);b
+           ackground:var(--s2)}.s-3{fill:var(--s3);background:var(--s3)}
+      112  .s-4{fill:var(--s4);background:var(--s4)}.s-5{fill:var(--s5);b
+           ackground:var(--s5)}.s-6{fill:var(--s6);background:var(--s6)}
+      113  .s-7{fill:var(--s7);background:var(--s7)}.s-other{fill:var(--s
+           -other);background:var(--s-other)}
+      114 +.s-red{fill:var(--w-red);background:var(--w-red)}.s-white{fill
+          +:var(--w-white);background:var(--w-white)}                    
+      115 +.s-dessert{fill:var(--w-dessert);background:var(--w-dessert)}.
+          +s-rose{fill:var(--w-rose);background:var(--w-rose)}           
+      116 +.s-port{fill:var(--w-port);background:var(--w-port)}.s-sparkli
+          +ng{fill:var(--w-sparkling);background:var(--w-sparkling)}     
+      117 +.sw{box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}               
+      118 +.pie-edge{fill:none;stroke:var(--muted);stroke-opacity:.35;str
+          +oke-width:1px}                                                
+      119  .charts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+      120  .chart{margin:0;display:flex;flex-direction:column;gap:12px}
+      121  .chart figcaption{display:flex;flex-direction:column}
+  ⎿  Updated web/stats.tt +22 -4
+      80      my $aRows = QueryPairs(qq{SELECT TRIM(t.name), COUNT(*) FRO
+          M $STOCK, types t
+      81                                WHERE s.typeid = t.typeid AND s.r
+          emaining > 0 GROUP BY 1});
+      82      PrintPie('pie-wines-type', 'Wines by type', 'Number of diff
+          erent wines',
+      83 -             FoldSlices($aRows, TypeOrder()), 'wines');        
+      83 +             FoldSlices($aRows, TypeOrder(), \&TypeColour), 'wi
+         +nes');                                                         
+      84  }
+      85 
+      86  # (4) Pie chart: number of bottles of each type
+     ...
+      89      my $aRows = QueryPairs(qq{SELECT TRIM(t.name), SUM(s.remain
+          ing) FROM $STOCK, types t
+      90                                WHERE s.typeid = t.typeid AND s.r
+          emaining > 0 GROUP BY 1});
+      91      PrintPie('pie-bottles-type', 'Bottles by type', 'Number of
+          bottles',
+      92 -             FoldSlices($aRows, TypeOrder()), 'bottles');      
+      92 +             FoldSlices($aRows, TypeOrder(), \&TypeColour), 'bo
+         +ttles');                                                       
+      93  }
+      94 
+      95  # (5) Pie chart: number of bottles at home, in bond and in othe
+          r storage
+     ...
+      150                                                GROUP BY 1 ORDER
+            BY n DESC, 1}) } ];
+      151  }
+      152 
+      153 +# Each wine type is drawn in the colour of the wine (see --w-.
+          +.. in wine.css). A type not                                   
+      154 +# listed here gets one of the ordinary chart colours instead. 
+      155 +sub TypeColour                                                
+      156 +{                                                             
+      157 +    my ($type) = @_;                                          
+      158 +    my %colour = (red => 'red', white => 'white', dessert => '
+          +dessert', rose => 'rose', 'rosé' => 'rose',                   
+      159 +                  port => 'port', sparkling => 'sparkling', ch
+          +ampagne => 'sparkling');                                      
+      160 +    return $colour{ lc($type) =~ s/\s+//gr };                 
+      161 +}                                                             
+      162 +                                                              
+      163  # 'At home' (status 1), 'In bond' (status 2), and everything e
+           lse
+      164  sub StorageSQL   { return q{CASE s.statusid WHEN 1 THEN 'At ho
+           me' WHEN 2 THEN 'In bond' ELSE 'Other storage' END} }
+      165  sub StorageOrder { return ['At home', 'In bond', 'Other storag
+           e'] }
+      166 
+      167  # Puts the rows in the given order and adds up everything afte
+           r the first $MAX_SLICES as
+      168  # 'Other'. Names in the order with no row get a zero (so they
+           still show in the legend).
+      169 +# $fColour, if given, picks a fixed colour for a name (e.g. wi
+          +ne types); otherwise the                                      
+      170 +# slices take the chart colours 1, 2, 3 ... in order.         
+      171  sub FoldSlices
+      172  {
+      161 -    my ($aRows, $aOrder) = @_;                                
+     … +30 lines (ctrl+o to expand)
+  ⎿  (timeout 4m)
+  Searched for 1 pattern, read 4 files (ctrl+o to expand)
+
+● The charts now use quieter colours that suit the rest of the site, and the
+  wine-type pies use the colours of the wines. Nothing is committed or deployed
+  yet.
+
+  Wine types
+
+  ┌───────────┬───────────────────────────────────────┬───────────┐
+  │   Type    │                 Light                 │ Dark mode │
+  ├───────────┼───────────────────────────────────────┼───────────┤
+  │ Red       │ burgundy #7b1e3a (the site's own red) │ #a02a4c   │
+  ├───────────┼───────────────────────────────────────┼───────────┤
+  │ White     │ off-white pale yellow #f1ecd8         │ #e6dfc6   │
+  ├───────────┼───────────────────────────────────────┼───────────┤
+  │ Dessert   │ dark yellow #b08a2e                   │ #a8862c   │
+  ├───────────┼───────────────────────────────────────┼───────────┤
+  │ Rose      │ pale pink #e4b5bd                     │ #d6a2ac   │
+  ├───────────┼───────────────────────────────────────┼───────────┤
+  │ Port      │ dark magenta #7c4178                  │ #a2649c   │
+  ├───────────┼───────────────────────────────────────┼───────────┤
+  │ Sparkling │ pale yellow #e6d07a                   │ #d6be68   │
+  └───────────┴───────────────────────────────────────┴───────────┘
+
+  - Fixed per type: each colour is tied to the type's name, not its position, so
+    it stays the same however the counts change. Any new type you add later
+    gets one of the ordinary chart colours instead.
+  - Visible edges: off-white and pale pink would vanish on the white cards, so
+    each pie has a fine outline and the legend swatches a faint border.
+  - Port: I moved it a little towards purple, because a darker magenta was
+    almost indistinguishable from burgundy.
+  - White and Sparkling: they're close, as both are pale yellows. They never sit
+    next to each other in the pie, and the legend names them.
+
+  Other charts: the regions and storage pies use a muted palette instead of the
+  bright default: berry, ochre, plum, soft blue, green, periwinkle and
+  terracotta, with a warm grey for "Other". It passes the palette validator in
+  light mode. In dark mode there's one colour-blindness warning, on a single
+  pair; the gaps between slices and the legend tables cover it. The histograms
+  keep the site's burgundy.
+
+  I checked the page in light and dark mode. The changes are in web/wine.css
+  (colours) and web/stats.tt (wine-type colours and pie outline).
+
+  Shall I commit the whole Statistics page (charts, colours, local D3 copy,
+  Makefile change), with your claude/notes.md, and push it to auth?
+
+✻ Cooked for 1m 54s · done 1:00
+
+❯ commit and push                                                               
+
+  Pushed to auth (ctrl+o to expand)
+
+● I committed the Statistics page as 68b6f9e and pushed it to origin/auth. It
+  includes your claude/notes.md.
+
+  The commit has the charts in web/stats.tt, the colours in web/wine.css, the
+  local D3 copy with its licence, and the Makefile change that copies .js files.
+  I left out db/test.csv and web/scrollable.tt.works as before.
+
+  Run make && make install in web/ to put it live.
+
+✻ Baked for 10s · done 1:02
+
+❯ Add to the statistics page, a table of total values (number of bottles        
+  mutiplied by price) laid out as shown:                                        
+           | Red  | White | Dessert | ... (each of the wine types ...)          
+  ---------+------+-------+---------+-----                                      
+  Tax paid | £    | £     | £       | ... ...                                   
+  In bond  | £    | £     | £       | ... ...                                   
+  ---------+------+-------+---------+-----                                      
+  TOTAL    | £    | £     | £       | ... ...                                   
+  ---------+------+-------+---------+-----                                      
+  GRAND TOTAL: £                                                                
+
+● Your table has rows for "Tax paid" and "In bond", but the database has three
+  storage types: At home, In bond and Tax paid. I'll count "Tax paid" as
+  everything that isn't in bond (at home plus tax-paid storage), the usual "duty
+  paid" meaning. Then the grand total matches the value pie. I'll look at the
+  current page before adding it.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd /disk1/home/amartin/git/WineTracker
+      python3 - <<'E'…)
+  ⎿  stats.cgi syntax OK
+               |       Red |     White |   Dessert |      Rose |      Port
+     | Sparkling |     Total
+     … +8 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to /disk1/home/amartin/git/WineTracker
+  ⎿  Updated web/stats.tt +54 -1
+      45  print "</div>\n\n<h2>By storage</h2>\n<div class=\"charts\">\n"
+          ;
+      46  PieBottlesByStorage();
+      47  PieValueByStorage();
+      48 -print "</div>\n\n<h2>Bottles by price</h2>\n<div class=\"charts
+         -\">\n";                                                        
+      48 +print "</div>\n\n<h2>Value by type</h2>\n";                    
+      49 +TableValueByTypeAndDuty();                                     
+      50 +print "\n<h2>Bottles by price</h2>\n<div class=\"charts\">\n"; 
+      51  HistogramAtHome();
+      52  HistogramElsewhere();
+      53  print "</div>\n";
+     ...
+      114               $nUnpriced ? "$nUnpriced bottles with no price ar
+           e not counted." : '');
+      115  }
+      116 
+      117 +# Table: value (bottles x price) of each wine type, tax paid a
+          +nd in bond, with totals.                                      
+      118 +# 'Tax paid' is everything not in bond: bottles at home and in
+          + tax-paid storage.                                            
+      119 +sub TableValueByTypeAndDuty                                   
+      120 +{                                                             
+      121 +    my @rows  = ('Tax paid', 'In bond');                      
+      122 +    my $aData = $::dbh->selectall_arrayref(qq{                
+      123 +        SELECT TRIM(t.name), CASE WHEN s.statusid = 2 THEN 'In
+          + bond' ELSE 'Tax paid' END,                                   
+      124 +               SUM(s.remaining * s.price)                     
+      125 +        FROM   $STOCK, types t                                
+      126 +        WHERE  s.typeid = t.typeid AND s.remaining > 0        
+      127 +        GROUP  BY 1, 2}) || [];                               
+      128 +    my (%value, %typeTotal, %rowTotal, $grandTotal);          
+      129 +    for my $d (@$aData)                                       
+      130 +    {                                                         
+      131 +        my ($type, $row, $v) = ($d->[0] eq '' ? 'Unknown' : $d
+          +->[0], $d->[1], $d->[2] // 0);                                
+      132 +        $value{$row}{$type} += $v;                            
+      133 +        $typeTotal{$type}   += $v;                            
+      134 +        $rowTotal{$row}     += $v;                            
+      135 +        $grandTotal         += $v;                            
+      136 +    }                                                         
+      137 +    my @types = grep { exists $typeTotal{$_} } @{ TypeOrder() 
+          +};                                                            
+      138 +    push @types, grep { my $t = $_; !grep { $_ eq $t } @types 
+          +} sort keys %typeTotal;                                       
+      139 +    my $nUnpriced = UnpricedBottles('1 = 1');                 
+      140 +                                                              
+      141 +    print qq{<figure class="box chart">\n},                   
+      142 +          qq{  <figcaption><span class="k">Bottles times price
+          + paid</span><span class="v">Value by type and duty</span></fig
+          +caption>\n},                                                  
+      143 +          qq{  <div class="table-scroll"><table class="values"
+          +>\n},                                                         
+     … +27 lines (ctrl+o to expand)
+  ⎿  Updated web/wine.css +11
+      142  .chart details table{margin-top:6px}
+      143  .chart-tip{position:absolute;pointer-events:none;opacity:0;bac
+           kground:var(--ink);color:var(--bg);
+      144    padding:6px 10px;border-radius:8px;font-size:.9rem;line-heig
+           ht:1.35;transition:opacity .1s;z-index:10}
+      145 +.table-scroll{overflow-x:auto}                                
+      146 +.values{width:100%;border-collapse:collapse;border:0;font-size
+          +:.95rem;font-variant-numeric:tabular-nums}                    
+      147 +.values th,.values td{padding:8px 10px;border:0;border-bottom:
+          +1px solid var(--line);background:none;text-align:right;white-s
+          +pace:nowrap}                                                  
+      148 +.values th:first-child{text-align:left;padding-left:0}        
+      149 +.values td:last-child,.values th:last-child{padding-right:0}  
+      150 +.values thead th{font-size:.82rem;text-transform:uppercase;let
+          +ter-spacing:.06em;color:var(--muted);font-weight:600;border-bo
+          +ttom:2px solid var(--line)}                                   
+      151 +.values tbody th{font-weight:600}                             
+      152 +.values td:last-child,.values thead th:last-child{font-weight:
+          +600}                                                          
+      153 +.values .total th,.values .total td{font-weight:700;border-top
+          +:2px solid var(--line)}                                       
+      154 +.values .grand th,.values .grand td{font:700 1.25rem Fraunces,
+          +Georgia,serif;border-bottom:0;padding-top:12px}               
+      155 +.values .grand th{text-align:right}                           
+      156  @media (max-width:760px){.charts{grid-template-columns:1fr}}
+  ⎿  (timeout 4m)
+
+● The figures match the database, and the rows and columns add up to the £9,228
+  grand total. Now the screenshots:
+
+  Read 2 files (ctrl+o to expand)
+
+● Those crops missed the table, so I'll screenshot the table on its own.
+
+  Read 3 files, ran 1 shell command (ctrl+o to expand)
+
+● The value table is on the Statistics page, in a new "Value by type" section
+  after "By storage". It's set out as you sketched it, and nothing is committed
+  or deployed yet.
+
+  ┌──────────┬────────┬────────┬─────────┬──────┬──────┬───────────┬────────┐
+  │          │  Red   │ White  │ Dessert │ Rose │ Port │ Sparkling │ Total  │
+  ├──────────┼────────┼────────┼─────────┼──────┼──────┼───────────┼────────┤
+  │ Tax paid │ £1,921 │ £1,607 │ £274    │ £48  │ £300 │ £65       │ £4,215 │
+  ├──────────┼────────┼────────┼─────────┼──────┼──────┼───────────┼────────┤
+  │ In bond  │ £4,960 │ £40    │ £0      │ £14  │ £0   │ £0        │ £5,014 │
+  ├──────────┼────────┼────────┼─────────┼──────┼──────┼───────────┼────────┤
+  │ Total    │ £6,881 │ £1,647 │ £274    │ £62  │ £300 │ £65       │ £9,228 │
+  └──────────┴────────┴────────┴─────────┴──────┴──────┴───────────┴────────┘
+
+  Grand total: £9,228
+
+  - "Tax paid" means everything not in bond (at home plus tax-paid storage), and
+    the table says so. That makes the grand total match the "Value by storage"
+    pie. You have no bottles in tax-paid storage at the moment, so a "Tax paid
+    storage only" row would show £0 everywhere. Tell me if you meant that
+    instead.
+  - Additions to your layout: a Total column at the right, and a small colour
+    swatch beside each wine type, matching the pies.
+  - Columns follow the data: the types are in the same order as the type pies,
+    and a new type gets a column automatically.
+  - Unpriced bottles: as with the value pie, the 37 bottles with no price aren't
+    counted, and a note says so.
+
+  The figures match the database, and rows and columns both add up to the grand
+  total. I checked it in light mode, dark mode and at phone width, where the
+  table scrolls sideways inside its card. The code is a new
+  TableValueByTypeAndDuty subroutine in web/stats.tt, with styles at the end of
+  web/wine.css.
+
+  Shall I commit this, with your claude/notes.md, and push it to auth?
+
+✻ Baked for 55s · done 1:04
+
+❯ move the table to be the first thing on the page after the title. Also change 
+  'Tax Paid' to 'Duty Paid'                                                     
+
+● Bash(cd /disk1/home/amartin/git/WineTracker; git status --short
+      python3 - <<'E'…)
+  ⎿   M web/stats.tt
+      M web/wine.css
+     ?? claude/.#notes.md
+     … +11 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to /disk1/home/amartin/git/WineTracker
+  ⎿  Updated web/stats.tt +11 -8
+      34      <a class="back" href="#" onclick="window.history.back();">G
+          o back</a>
+      35  </div>
+      36 
+      37 +<h2>Value by type</h2>                                         
+      38 +__EOF                                                          
+      39 +TableValueByTypeAndDuty();                                     
+      40 +print <<__EOF;                                                 
+      41 +                                                               
+      42  <h2>By region</h2>
+      43  <div class="charts">
+      44  __EOF
+     ...
+      50  print "</div>\n\n<h2>By storage</h2>\n<div class=\"charts\">\n"
+          ;
+      51  PieBottlesByStorage();
+      52  PieValueByStorage();
+      48 -print "</div>\n\n<h2>Value by type</h2>\n";                    
+      49 -TableValueByTypeAndDuty();                                     
+      50 -print "\n<h2>Bottles by price</h2>\n<div class=\"charts\">\n"; 
+      53 +print "</div>\n\n<h2>Bottles by price</h2>\n<div class=\"charts
+         +\">\n";                                                        
+      54  HistogramAtHome();
+      55  HistogramElsewhere();
+      56  print "</div>\n";
+     ...
+      117               $nUnpriced ? "$nUnpriced bottles with no price ar
+           e not counted." : '');
+      118  }
+      119 
+      117 -# Table: value (bottles x price) of each wine type, tax paid a
+          -nd in bond, with totals.                                      
+      118 -# 'Tax paid' is everything not in bond: bottles at home and in
+          - tax-paid storage.                                            
+      120 +# Table: value (bottles x price) of each wine type, duty paid 
+          +and in bond, with totals.                                     
+      121 +# 'Duty paid' is everything not in bond: bottles at home and i
+          +n tax-paid storage.                                           
+      122  sub TableValueByTypeAndDuty
+      123  {
+      121 -    my @rows  = ('Tax paid', 'In bond');                      
+      124 +    my @rows  = ('Duty paid', 'In bond');                     
+      125      my $aData = $::dbh->selectall_arrayref(qq{
+      123 -        SELECT TRIM(t.name), CASE WHEN s.statusid = 2 THEN 'In
+          - bond' ELSE 'Tax paid' END,                                   
+      126 +        SELECT TRIM(t.name), CASE WHEN s.statusid = 2 THEN 'In
+          + bond' ELSE 'Duty paid' END,                                  
+      127                 SUM(s.remaining * s.price)
+      128          FROM   $STOCK, types t
+      129          WHERE  s.typeid = t.typeid AND s.remaining > 0
+     ...
+      163            qq{      <tr class="grand"><th scope="row" colspan="
+           }, scalar(@types) + 1, qq{">Grand total</th><td>},
+      164            Money($grandTotal // 0), qq{</td></tr>\n},
+     … +6 lines (ctrl+o to expand)
+
+  Read 2 files · 1 failed (ctrl+o to expand)
+
+● The value table is now the first thing on the Statistics page, straight after
+  the title, and its first row reads "Duty paid". The note under it says "Duty
+  paid" as well.
+
+  I kept the "Value by type" section heading above it. The charts follow in the
+  same order as before: region, type, storage, then price. The change is in
+  web/stats.tt; I checked the generated page and a screenshot.
+
+  It isn't committed or deployed yet. Your claude/ folder also has an Emacs lock
+  file (.#notes.md), so you may have unsaved edits to notes.md; save them
+  before I commit.
+
+  Shall I commit this, with your claude/notes.md, and push it to auth?
+
+✻ Cooked for 17s · done 1:06
