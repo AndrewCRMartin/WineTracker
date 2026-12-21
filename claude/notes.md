@@ -31,10 +31,39 @@ Change the login time from 8 hours to 365 days and show it in days, but also, on
 
 That didn't work becasue all external internet access runs through a proxy (proxy.stagleys.co.uk, on 192.168.0.200). Consequently the web server is seeing a local network address which also needs to be blocked. Ensure that this blocking ability and necessary parameters are set through options in a config file.
 
+
+Change the link from the 'Statistics' button to a new CGI-based web page (as a '.tt' file) following the style of the 'wine.tt'.  I don't want you to populate the page as yet - just create the styled page with a title.
+
 ----------------------------------------------------------------------
 
 Todo
 ====
+
+Use the D3 library to create the following graphics on that statistics page using data obtained from the database. Each graphic should be encoded by its own subroutine:
+(1) A pie chart by number of different wines from each region
+(2) A pie chart by number of bottles from each region
+(3) A pie chart by number of different wines for each wine type
+(4) A pie chart by number of bottles for each wine type
+(5) A pie chart by number of bottles 'in bond', 'at home' and 'other storage'
+(6) A pie chart by value (number of bottles multiplied by price) for 'in bond', 'at home' and 'other storage'
+(7) A histogram showing the distribution of the number of bottles stored at home in £5 price bands
+(8) A histogram showing the distribution of the number of bottles stored elsewhere in £5 price bands
+
+
+
+(9) A table of total values (number of bottles mutiplied by price) laid out as shown:
+
+         | Red  | White | Dessert | ... (each of the wine types ...)
+---------+------+-------+---------+----- 
+Tax paid | £    | £     | £       | ... ...
+In bond  | £    | £     | £       | ... ...
+---------+------+-------+---------+-----
+
+
+
+
+
+Provide an instruction document on how to install and configure the system.
 
 ----------------------------------------------------------------------
 Setup

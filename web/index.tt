@@ -48,7 +48,7 @@ print <<'__EOF';
         </button>
         
         <button class="tile t-status" 
-                onclick="window.location.href='./scrollable.cgi'">
+                onclick="window.location.href='./stats.cgi'">
           <span class="t">Statistics</span>
           <span class="v">Quantities and values</span>
           <span class="trio" aria-hidden="true">

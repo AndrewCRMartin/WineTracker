@@ -1,0 +1,37 @@
+#!/usr/bin/perl
+# Statistics: quantities and values for the collection (content still to come)
+use strict;
+use FindBin qw( $RealBin );
+use lib $RealBin;
+use CGI;
+
+my $cgi = new CGI;
+print $cgi->header();
+
+PrintHeader();
+
+print <<__EOF;
+<div class="wrap">
+<div class="top">
+    <h1>Statistics</h1>
+    <a class="back" href="#" onclick="window.history.back();">Go back</a>
+</div>
+__EOF
+
+PrintFooter();
+
+sub PrintHeader
+{
+    print <<__EOF;
+    [% INCLUDE "header.tt" css='wine.css' %]
+__EOF
+}
+
+sub PrintFooter
+{
+    print <<__EOF;
+</div>
+</body>
+</html>
+__EOF
+}

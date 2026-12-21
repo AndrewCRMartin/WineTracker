@@ -62,7 +62,7 @@ sub PrintHeader
     <li class="navfont "><a href='./search.cgi'>Search</a></li>
     <li class="navfont "><a href='./listregions.cgi'>Region</a></li>
     <li class="navfont "><a href='./scrollable.cgi'>In-bond</a></li>
-    <li class="navfont "><a href='./scrollable.cgi'>Statistics</a></li>
+    <li class="navfont "><a href='./stats.cgi'>Statistics</a></li>
     <li class="navfont active"><a href='./scrollable.cgi'>Everything</a></li>
   </ul>
 </div>
