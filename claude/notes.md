@@ -93,14 +93,6 @@ Add a 'Config' tab to the 'winemanager' that allows the average duty rate (and o
 
 Improve the handling of data entered into the boxes when it matches data that are already in the database. Currently it checks the first letter and gives a list of matching wines, but as soon as a second letter is typed, no wines are listed.
 
-
-----------------------------------------------------------------------
-
-Todo
-====
-
-
-
 Reorganise the fields in the 'Add Wine' tab such that they come in the following order:
 1 Wine name
 2 Type
@@ -118,13 +110,23 @@ Reorganise the fields in the 'Add Wine' tab such that they come in the following
 14 Score
 15 Notes
 16 Current price
-
 Note that the 'Date updated' field should be populated automatically based on the current date when data are entered into the database.
 
-Add an 'Exit' button to the bottom left of each tab.
+Add a 'Resolve' tab. This lists wines from the 'drunk' table and the number of bottles drunk. That number can then be increased or reduced by the user. There should also be a 'Resolve' button that reduces the number of bottles in the 'collection' table for this wine by the amount selected and reduces the number in the 'drunk' table by the same amount. If the number in the 'drunk' table is zero, this tuple is deleted from the 'drunk' table. There should also be a 'delete' button to remove a row from the 'drunk' table without resolving it. At the bottom, provide a 'Resolve all' button that has the effect of clicking the 'Resolve' button for each entry.
+
+The 'Resolve' tab should not show where the wine is held, but should show the year. Note that only wines held 'at home' can be drunk. Once that's done, add an 'Exit' button to the bottom left of each tab, then commit and push.
 
 
 
+
+----------------------------------------------------------------------
+
+Todo
+====
+
+
+
+Add the ability to add default values for each of the values in the config. These would appear on launching the software.
 
 Restart with
 claude --resume 3444249d-74e7-41c8-a495-fdf61f0fd8ca

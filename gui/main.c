@@ -18,6 +18,7 @@
 #include "form.h"
 #include "withdraw.h"
 #include "configtab.h"
+#include "resolve.h"
 #include "config.h"
 
 /** Window title. */
@@ -68,11 +69,23 @@ static GtkWidget *WithdrawPage(PGconn *conn, Config *config)
     return(WithdrawNew(conn, config));
 }
 
+/**
+ * \brief  Builds the Resolve tab (resolve.c).
+ * \param[in] conn    Database connection
+ * \param[in] config  Settings (the "at home" status name)
+ * \return  The tab's contents
+ */
+static GtkWidget *ResolvePage(PGconn *conn, Config *config)
+{
+    return(ResolveNew(conn, config));
+}
+
 /** The tabs, in order. To add a task, write a PageBuilder and add it. */
 static const Page gPages[] =
 {
     { "Add wine",      AddWinePage },
     { "Withdraw Wine", WithdrawPage },
+    { "Resolve",       ResolvePage },
     { "Config",        ConfigTabNew },
 };
 

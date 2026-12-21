@@ -389,7 +389,8 @@ static GtkWidget *BuildList(Withdraw *w)
 
 /**
  * \brief  Makes the row below the list: how many bottles to move, the
- *         price preview, the message line and the Move button.
+ *         price preview, the Exit button, the message line and the Move
+ *         button.
  * \param[in] w  The tab
  * \return  A box holding them
  */
@@ -416,6 +417,7 @@ static GtkWidget *BuildDetails(Withdraw *w)
 
     gtk_box_pack_start(GTK_BOX(box), row, FALSE, FALSE, 0);
     row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+    gtk_box_pack_start(GTK_BOX(row), ExitButtonNew(), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(row), w->message, TRUE, TRUE, 0);
     gtk_box_pack_end(GTK_BOX(row), w->move, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), row, FALSE, FALSE, 0);

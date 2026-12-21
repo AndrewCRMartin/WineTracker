@@ -459,7 +459,8 @@ static void OnClear(GtkButton *button, gpointer data)
 }
 
 /**
- * \brief  Makes the message line and the Clear and Submit buttons.
+ * \brief  Makes the Exit button, the message line, and the Clear and
+ *         Submit buttons.
  * \param[in] form  The form
  * \return  A box holding them
  */
@@ -476,6 +477,7 @@ static GtkWidget *BuildButtonRow(Form *form)
     g_signal_connect(form->submit, "clicked", G_CALLBACK(OnSubmit), form);
     g_signal_connect(clear, "clicked", G_CALLBACK(OnClear), form);
 
+    gtk_box_pack_start(GTK_BOX(box), ExitButtonNew(), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), form->message, TRUE, TRUE, 0);
     gtk_box_pack_end(GTK_BOX(box), form->submit, FALSE, FALSE, 0);
     gtk_box_pack_end(GTK_BOX(box), clear, FALSE, FALSE, 0);

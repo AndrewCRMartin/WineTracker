@@ -5,14 +5,15 @@
 
 PROG    = winemanager
 OBJS    = main.o form.o db.o convert.o forms.o message.o config.o \
-          move.o withdraw.o configtab.o
+          move.o withdraw.o configtab.o \
+          drunk.o resolve.o
 PKGS    = gtk+-3.0 libpq
 CC      = gcc
 CFLAGS  = -O2 -g -Wall -Wextra $(shell pkg-config --cflags $(PKGS))
 LIBS    = $(shell pkg-config --libs $(PKGS)) -lm
 CONFDIR = $(HOME)/.config
 HEADERS = fields.h db.h form.h message.h config.h move.h withdraw.h \
-          configtab.h
+          configtab.h drunk.h resolve.h
 BINDIR  = $(HOME)/bin
 
 all : $(PROG)

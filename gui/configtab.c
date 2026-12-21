@@ -419,7 +419,8 @@ static void OnRevert(GtkButton *button, gpointer data)
 }
 
 /**
- * \brief  Makes the message line and the Revert and Save buttons.
+ * \brief  Makes the Exit button, the message line, and the Revert and
+ *         Save buttons.
  * \param[in] tab  The tab
  * \return  A box holding them
  */
@@ -435,6 +436,7 @@ static GtkWidget *BuildButtonRow(ConfigTab *tab)
     g_signal_connect(save, "clicked", G_CALLBACK(OnSave), tab);
     g_signal_connect(revert, "clicked", G_CALLBACK(OnRevert), tab);
 
+    gtk_box_pack_start(GTK_BOX(box), ExitButtonNew(), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), tab->message, TRUE, TRUE, 0);
     gtk_box_pack_end(GTK_BOX(box), save, FALSE, FALSE, 0);
     gtk_box_pack_end(GTK_BOX(box), revert, FALSE, FALSE, 0);

@@ -1,6 +1,7 @@
 /**
  * \file   message.h
- * \brief  The message line shown under a form or list.
+ * \brief  Widgets shared by every tab: the message line shown under
+ *         a form or list, and the Exit button.
  */
 
 #ifndef MESSAGE_H
@@ -18,5 +19,6 @@ typedef enum
 
 GtkWidget *MessageNew(void);
 void       MessageShow(GtkWidget *label, MessageKind kind, const char *text);
+GtkWidget *ExitButtonNew(void);
 
 #endif

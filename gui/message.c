@@ -1,7 +1,8 @@
 /**
  * \file   message.c
- * \brief  The message line shown under a form or list: plain, a green
- *         tick for success, or a red cross for an error.
+ * \brief  Widgets shared by every tab: the message line shown under
+ *         a form or list (plain, a green tick for success, or a red
+ *         cross for an error), and the Exit button.
  */
 
 #include "message.h"
@@ -42,4 +43,32 @@ void MessageShow(GtkWidget *label, MessageKind kind, const char *text)
 
     gtk_label_set_markup(GTK_LABEL(label), markup);
     g_free(markup);
+}
+
+/**
+ * \brief  Called when Exit is pressed: closes the window, which ends
+ *         the program.
+ * \param[in] button  The Exit button
+ * \param[in] data    Unused
+ */
+static void OnExit(GtkButton *button, gpointer data)
+{
+    GtkWidget *window = gtk_widget_get_toplevel(GTK_WIDGET(button));
+
+    (void)data;
+    if(gtk_widget_is_toplevel(window))
+        gtk_widget_destroy(window);
+}
+
+/**
+ * \brief  Makes an Exit button, for the bottom left of a tab.
+ * \return  The button
+ */
+GtkWidget *ExitButtonNew(void)
+{
+    GtkWidget *button = gtk_button_new_with_mnemonic("_Exit");
+
+    gtk_widget_set_tooltip_text(button, "Close winemanager");
+    g_signal_connect(button, "clicked", G_CALLBACK(OnExit), NULL);
+    return(button);
 }
