@@ -259,3 +259,17 @@ gboolean ConvertDrink(const Field *field, const char *text,
     g_string_free(drink, TRUE);
     return(TRUE);
 }
+
+/**
+ * \brief  Gives today's date, e.g. 2026-12-21, for a column filled in
+ *         automatically when a row is added.
+ * \return The date; free it with g_free()
+ */
+char *AutoToday(void)
+{
+    GDateTime *now  = g_date_time_new_now_local();
+    char      *date = g_date_time_format(now, "%Y-%m-%d");
+
+    g_date_time_unref(now);
+    return(date);
+}

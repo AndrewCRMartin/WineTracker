@@ -55,17 +55,33 @@ struct Field
     const char     *hint;     /**< Tooltip explaining what to type      */
 };
 
+/**
+ * \brief  Makes the value of a column that is filled in automatically.
+ * \return The value as text; free it with g_free()
+ */
+typedef char *(*AutoValue)(void);
+
+/** A column filled in automatically, not shown on the form. */
+typedef struct
+{
+    const char *column;   /**< Column in the form's main table   */
+    AutoValue   value;    /**< Makes its value                   */
+} AutoColumn;
+
 /** A form: a set of fields that together make one row of a table. */
 typedef struct
 {
-    const char  *title;    /**< Title of the form's tab                */
-    const char  *table;    /**< Table a new row is added to            */
-    const char  *key;      /**< Its integer primary key                */
-    const char  *noun;     /**< What one row is, e.g. "wine"           */
-    const char  *describe; /**< Fields named in the "added" message,
-                                as labels separated by commas          */
-    const Field *fields;   /**< The fields, in the order shown         */
-    int          nFields;  /**< How many fields there are              */
+    const char       *title;    /**< Title of the form's tab           */
+    const char       *table;    /**< Table a new row is added to       */
+    const char       *key;      /**< Its integer primary key           */
+    const char       *noun;     /**< What one row is, e.g. "wine"      */
+    const char       *describe; /**< Fields named in the "added"
+                                     message, as labels separated by
+                                     commas                            */
+    const Field      *fields;   /**< The fields, in the order shown    */
+    int               nFields;  /**< How many fields there are         */
+    const AutoColumn *autos;    /**< Columns filled in automatically   */
+    int               nAutos;   /**< How many there are                */
 } FormSpec;
 
 /** SQL showing a stored vintage as it is typed: 0 is NV, and -2010 is
@@ -95,5 +111,8 @@ gboolean ConvertVintage(const Field *field, const char *text,
                         ColumnList *columns, GString *error);
 gboolean ConvertDrink(const Field *field, const char *text,
                       ColumnList *columns, GString *error);
+
+/* Automatic values (convert.c) */
+char    *AutoToday(void);
 
 #endif

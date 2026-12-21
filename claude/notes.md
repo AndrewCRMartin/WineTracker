@@ -91,6 +91,7 @@ Make the current form a tab called 'Add wine' and add another tab called 'Withdr
 
 Add a 'Config' tab to the 'winemanager' that allows the average duty rate (and other parameters) to be updated in the config file without having to edit it manually.
 
+Improve the handling of data entered into the boxes when it matches data that are already in the database. Currently it checks the first letter and gives a list of matching wines, but as soon as a second letter is typed, no wines are listed.
 
 
 ----------------------------------------------------------------------
@@ -98,7 +99,6 @@ Add a 'Config' tab to the 'winemanager' that allows the average duty rate (and o
 Todo
 ====
 
-Improve the handling of data entered into the boxes when it matches data that are already in the database. Currently it checks the first letter and gives a list of matching wines, but as soon as a second letter is typed, no wines are listed.
 
 
 Reorganise the fields in the 'Add Wine' tab such that they come in the following order:

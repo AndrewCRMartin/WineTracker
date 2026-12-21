@@ -308,7 +308,8 @@ static char *FindOrAddName(PGconn *conn, const Field *field,
 
 /**
  * \brief  Checks the text of every field and turns it into column
- *         values, adding new names to lookup tables as needed.
+ *         values, adding new names to lookup tables as needed, then
+ *         adds the columns filled in automatically.
  *
  * Must be called inside a transaction.
  *
@@ -355,6 +356,15 @@ static gboolean BuildColumns(PGconn *conn, const FormSpec *form,
         g_free(text);
         if(!ok)
             return(FALSE);
+    }
+
+    /* Columns filled in automatically, e.g. today's date */
+    for(i = 0; i < form->nAutos; i++)
+    {
+        char *value = form->autos[i].value();
+
+        ColumnListAdd(columns, form->autos[i].column, value);
+        g_free(value);
     }
 
     *badField = -1;

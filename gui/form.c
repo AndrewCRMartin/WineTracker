@@ -13,6 +13,9 @@
 #include "db.h"
 #include "message.h"
 
+/** Icon shown in a box whose text is not in the database yet. */
+#define NEW_VALUE_ICON "list-add-symbolic"
+
 /** Widest a text box is drawn, in characters. */
 #define FORM_MAX_WIDTH_CHARS 50
 
@@ -59,6 +62,8 @@ static GtkEntry *FieldEntry(Form *form, int index)
     return(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(form->combos[index]))));
 }
 
+static void MarkNewValue(Form *form, int index);
+
 /**
  * \brief  Fills a field's pull-down with the values in the database,
  *         keeping whatever is in its text box.
@@ -87,6 +92,7 @@ static gboolean FillList(Form *form, int index, GString *error)
         gtk_combo_box_text_append_text(combo, g_ptr_array_index(values, i));
     gtk_entry_set_text(entry, text);
     form->filling = FALSE;
+    MarkNewValue(form, index);           /* A new name may now be known */
 
     g_free(text);
     g_ptr_array_unref(values);
@@ -115,9 +121,141 @@ static gboolean FillAllLists(Form *form)
 }
 
 /**
- * \brief  Called whenever a field's text changes. Once the form has
- *         been submitted, a change means the fields no longer show the
- *         wine just added, so Submit is allowed again.
+ * \brief  Turns text into a form for comparing: trimmed, accents and
+ *         other Unicode variants made the same, and case ignored.
+ * \param[in] text  The text
+ * \return  The folded text; free it with g_free()
+ */
+static char *FoldText(const char *text)
+{
+    char *copy       = g_strstrip(g_strdup(text));
+    char *normalised = g_utf8_normalize(copy, -1, G_NORMALIZE_ALL);
+    char *folded     = g_utf8_casefold(normalised ? normalised : "", -1);
+
+    g_free(normalised);
+    g_free(copy);
+    return(folded);
+}
+
+/**
+ * \brief  Tests whether two texts are the same, ignoring case and
+ *         spaces at either end (as the database lookup does).
+ * \param[in] a  One text
+ * \param[in] b  The other
+ * \return  TRUE if they are the same
+ */
+static gboolean SameText(const char *a, const char *b)
+{
+    char    *foldedA = FoldText(a);
+    char    *foldedB = FoldText(b);
+    gboolean same    = !strcmp(foldedA, foldedB);
+
+    g_free(foldedA);
+    g_free(foldedB);
+    return(same);
+}
+
+/**
+ * \brief  Decides whether a stored value is suggested for what has
+ *         been typed so far. Every word typed must match the start of
+ *         a word in the value, ignoring case and accents, so "riv"
+ *         finds "Chateau de la Riviere" and "cuvee" finds "Cuvée". A
+ *         value that is exactly what has been typed is not suggested.
+ * \param[in] completion  The text box's completion
+ * \param[in] key         What has been typed, case-folded
+ * \param[in] iter        The stored value
+ * \param[in] data        Unused
+ * \return  TRUE to suggest the value
+ */
+static gboolean MatchValue(GtkEntryCompletion *completion, const char *key,
+                           GtkTreeIter *iter, gpointer data)
+{
+    GtkTreeModel *model = gtk_entry_completion_get_model(completion);
+    char         *plain = g_str_to_ascii(key, NULL); /* Typed accents */
+    char         *value = NULL;
+    gboolean      match = FALSE;
+
+    (void)data;
+    gtk_tree_model_get(model, iter, 0, &value, -1);
+    if((value != NULL) && (*key != '\0'))
+        match = !SameText(key, value) &&
+                (g_str_match_string(key, value, TRUE) ||
+                 g_str_match_string(plain, value, TRUE));
+
+    g_free(value);
+    g_free(plain);
+    return(match);
+}
+
+/**
+ * \brief  Tests whether a field's text is already in its pull-down.
+ * \param[in] form   The form
+ * \param[in] index  Which field
+ * \param[in] text   The text
+ * \return  TRUE if the pull-down has it, ignoring case
+ */
+static gboolean IsKnownValue(Form *form, int index, const char *text)
+{
+    GtkTreeModel *model = gtk_combo_box_get_model(
+                                       GTK_COMBO_BOX(form->combos[index]));
+    GtkTreeIter   iter;
+    gboolean      more  = gtk_tree_model_get_iter_first(model, &iter);
+    gboolean      known = FALSE;
+
+    while(more && !known)
+    {
+        char *value = NULL;
+
+        gtk_tree_model_get(model, &iter, 0, &value, -1);
+        known = (value != NULL) && SameText(text, value);
+        g_free(value);
+        more  = gtk_tree_model_iter_next(model, &iter);
+    }
+    return(known);
+}
+
+/**
+ * \brief  Marks a field chosen from a lookup table (e.g. Producer) when
+ *         its text is not in the database yet, so a mistyped name is
+ *         noticed before it is added as a new one.
+ * \param[in] form   The form
+ * \param[in] index  Which field
+ */
+static void MarkNewValue(Form *form, int index)
+{
+    GtkEntry   *entry = FieldEntry(form, index);
+    const char *text  = gtk_entry_get_text(entry);
+    char       *tip   = NULL;
+    char       *name  = NULL;
+
+    if((form->spec->fields[index].table == NULL) ||
+       (form->combos[index] == NULL))
+        return;
+
+    name = g_strstrip(g_strdup(text));
+    if((*name == '\0') || IsKnownValue(form, index, name))
+    {
+        gtk_entry_set_icon_from_icon_name(entry, GTK_ENTRY_ICON_SECONDARY,
+                                          NULL);
+    }
+    else
+    {
+        tip = g_strdup_printf("New: \"%s\" is not in the database yet, "
+                              "so Submit will add it.", name);
+        gtk_entry_set_icon_from_icon_name(entry, GTK_ENTRY_ICON_SECONDARY,
+                                          NEW_VALUE_ICON);
+        gtk_entry_set_icon_tooltip_text(entry, GTK_ENTRY_ICON_SECONDARY,
+                                        tip);
+    }
+    g_free(tip);
+    g_free(name);
+}
+
+/**
+ * \brief  Called whenever a field's text changes. Marks a new name, and
+ *         once the form has been submitted, a change means the fields
+ *         no longer show the wine just added, so Submit is allowed
+ *         again.
  * \param[in] editable  The text box that changed
  * \param[in] data      The form
  */
@@ -125,7 +263,8 @@ static void OnFieldChanged(GtkEditable *editable, gpointer data)
 {
     Form *form = data;
 
-    (void)editable;
+    MarkNewValue(form, GPOINTER_TO_INT(g_object_get_data(G_OBJECT(editable),
+                                                         "field-index")));
     if(form->filling || !form->added)
         return;
 
@@ -152,11 +291,13 @@ static GtkWidget *MakeFieldWidget(Form *form, int index)
     GtkEntryCompletion *completion = gtk_entry_completion_new();
     int                 length;
 
-    /* Suggest matching values from the pull-down while typing */
+    /* Suggest matching values from the pull-down while typing, even
+       when only one matches */
     gtk_entry_completion_set_model(completion,
                         gtk_combo_box_get_model(GTK_COMBO_BOX(combo)));
     gtk_entry_completion_set_text_column(completion, 0);
-    gtk_entry_completion_set_popup_single_match(completion, FALSE);
+    gtk_entry_completion_set_match_func(completion, MatchValue, NULL, NULL);
+    gtk_entry_completion_set_popup_single_match(completion, TRUE);
     gtk_entry_set_completion(entry, completion);
     g_object_unref(completion);
 
@@ -169,6 +310,8 @@ static GtkWidget *MakeFieldWidget(Form *form, int index)
 
     gtk_widget_set_tooltip_text(combo, field->hint);
     gtk_widget_set_hexpand(combo, TRUE);
+    g_object_set_data(G_OBJECT(entry), "field-index",
+                      GINT_TO_POINTER(index));
     g_signal_connect(entry, "changed", G_CALLBACK(OnFieldChanged), form);
     return(combo);
 }

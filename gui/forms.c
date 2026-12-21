@@ -19,6 +19,10 @@
  *   2. Add a line to gWineFields with table, key and name filled in and
  *      ConvertInteger as the converter (it stores the ID).
  *
+ * To fill a column automatically when a row is added (as the date in
+ * "updated" is), add it to gWineAutos with a function that makes its
+ * value; see AutoToday() in convert.c.
+ *
  * To add a form for another table, write a Field array and a FormSpec
  * like the ones below, and give it a tab in the gPages list in main.c.
  *
@@ -37,43 +41,47 @@
 #define DIRECT(label, column, convert, show, required, hint)            \
     { label, column, NULL, NULL, NULL, convert, show, required, hint }
 
-/** The fields of a wine, in the order of the columns in db/test.csv. */
+/** The fields of a wine, in the order they are shown. */
 static const Field gWineFields[] =
 {
+    LOOKUP("Wine name", "winenameid", "winenames", "winenameid", TRUE,
+           "Name of the wine"),
+    LOOKUP("Type",      "typeid",     "types",     "typeid",     TRUE,
+           "Red, White, Rose, Dessert, Port, Sparkling ..."),
+    LOOKUP("Region",    "regionid",   "region",    "regionid",   TRUE,
+           "Region the wine comes from"),
+    LOOKUP("Producer",  "prodid",     "producers", "prodid",     FALSE,
+           "Who made the wine (often left empty)"),
+    DIRECT("Vintage",   "vintage",    ConvertVintage, SHOW_VINTAGE, FALSE,
+           "Year; NV for non-vintage; [2010] for an NV wine bought in 2010"),
+    DIRECT("Bottles",   "bottles",    ConvertInteger, NULL,      TRUE,
+           "Number of bottles bought"),
+    LOOKUP("Location",  "locid",      "locations", "locid",      FALSE,
+           "Where the bottles are kept"),
+    DIRECT("Price",     "price",      ConvertMoney, NULL,        FALSE,
+           "Price paid per bottle, in pounds"),
     LOOKUP("Status",    "statusid",   "status",    "statusid",   TRUE,
            "Where the wine is held: At home, In bond, Tax paid"),
     LOOKUP("Size",      "sizeid",     "sizes",     "sizeid",     TRUE,
            "Bottle, Half, Magnum ..."),
-    LOOKUP("Region",    "regionid",   "region",    "regionid",   TRUE,
-           "Region the wine comes from"),
-    DIRECT("Bracket",   "bracket",    ConvertText, NULL,         FALSE,
-           "Quality bracket, e.g. Good or Very Good"),
-    LOOKUP("Type",      "typeid",     "types",     "typeid",     TRUE,
-           "Red, White, Rose, Dessert, Port, Sparkling ..."),
-    LOOKUP("Producer",  "prodid",     "producers", "prodid",     FALSE,
-           "Who made the wine (often left empty)"),
-    LOOKUP("Wine name", "winenameid", "winenames", "winenameid", TRUE,
-           "Name of the wine"),
-    DIRECT("Vintage",   "vintage",    ConvertVintage, SHOW_VINTAGE, FALSE,
-           "Year; NV for non-vintage; [2010] for an NV wine bought in 2010"),
-    DIRECT("Drink",     "drink",      ConvertDrink, NULL,        FALSE,
-           "Drinking window: 2020-2030, 2020- or -2030"),
-    DIRECT("Bottles",   "bottles",    ConvertInteger, NULL,      TRUE,
-           "Number of bottles bought"),
-    DIRECT("Price",     "price",      ConvertMoney, NULL,        FALSE,
-           "Price paid per bottle, in pounds"),
     LOOKUP("Vendor",    "vendorid",   "vendor",    "vendorid",   FALSE,
            "Who it was bought from"),
+    DIRECT("Bracket",   "bracket",    ConvertText, NULL,         FALSE,
+           "Quality bracket, e.g. Good or Very Good"),
+    DIRECT("Drink",     "drink",      ConvertDrink, NULL,        FALSE,
+           "Drinking window: 2020-2030, 2020- or -2030"),
     DIRECT("Score",     "scores",     ConvertText, NULL,         FALSE,
            "Critics' scores"),
     DIRECT("Notes",     "notes",      ConvertText, NULL,         FALSE,
            "Any notes"),
     DIRECT("Current price", "cprice", ConvertMoney, NULL,        FALSE,
            "Current value per bottle, in pounds"),
-    DIRECT("Date updated",  "updated", ConvertText, NULL,        FALSE,
-           "When the current price was checked"),
-    LOOKUP("Location",  "locid",      "locations", "locid",      FALSE,
-           "Where the bottles are kept"),
+};
+
+/** Columns filled in automatically when a wine is added. */
+static const AutoColumn gWineAutos[] =
+{
+    { "updated", AutoToday },   /* Date updated: the day it is added */
 };
 
 /** The form for adding a wine to the collection. */
@@ -85,5 +93,7 @@ const FormSpec gWineForm =
     "wine",
     "Producer,Wine name,Vintage",
     gWineFields,
-    G_N_ELEMENTS(gWineFields)
+    G_N_ELEMENTS(gWineFields),
+    gWineAutos,
+    G_N_ELEMENTS(gWineAutos)
 };
