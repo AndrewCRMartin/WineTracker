@@ -13,6 +13,7 @@ install	:
 	cp htaccess $(DEST)/.htaccess
 	cp *.sql  $(DEST)
 	cp *.css  $(DEST)
+	cp *.js   $(DEST)
 
 index.cgi : index.tt $(INCLUDES)
 	tpage $< > $@

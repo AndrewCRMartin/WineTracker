@@ -34,11 +34,6 @@ That didn't work becasue all external internet access runs through a proxy (prox
 
 Change the link from the 'Statistics' button to a new CGI-based web page (as a '.tt' file) following the style of the 'wine.tt'.  I don't want you to populate the page as yet - just create the styled page with a title.
 
-----------------------------------------------------------------------
-
-Todo
-====
-
 Use the D3 library to create the following graphics on that statistics page using data obtained from the database. Each graphic should be encoded by its own subroutine:
 (1) A pie chart by number of different wines from each region
 (2) A pie chart by number of bottles from each region
@@ -49,17 +44,32 @@ Use the D3 library to create the following graphics on that statistics page usin
 (7) A histogram showing the distribution of the number of bottles stored at home in £5 price bands
 (8) A histogram showing the distribution of the number of bottles stored elsewhere in £5 price bands
 
+keep a local copy of the D3 library and deploy it with the Makefile
+
+change the colour scheme of the D3 charts - currently it is too vivid to go with the rest of the design. Also, for the 'wines by type' charts make the colours appropriate for the wine types:
+- Red	- Burgundy red
+- White	- Very pale yellow (off-white)
+- Dessert	- Dark yellow
+- Rose	- Pale pink
+- Port	- Dark magenta
+- Sparkling - Pale yellow
+Remember not to let these colours be too garish.
 
 
-(9) A table of total values (number of bottles mutiplied by price) laid out as shown:
+----------------------------------------------------------------------
 
+Todo
+====
+
+Add to the statistics page, a table of total values (number of bottles mutiplied by price) laid out as shown:
          | Red  | White | Dessert | ... (each of the wine types ...)
 ---------+------+-------+---------+----- 
 Tax paid | £    | £     | £       | ... ...
 In bond  | £    | £     | £       | ... ...
 ---------+------+-------+---------+-----
-
-
+TOTAL    | £    | £     | £       | ... ...
+---------+------+-------+---------+-----
+GRAND TOTAL: £
 
 
 

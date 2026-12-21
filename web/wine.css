@@ -96,3 +96,50 @@ h1 {
 }
 
 
+
+/* ---- statistics page (stats.tt) ---- */
+/* Chart colours. --s1 ... --s7: a muted palette (berry, ochre, plum, blue, green, periwinkle,
+   terracotta) checked so that neighbouring slices can be told apart, also with colour-blindness.
+   --w-*: the colours of the wine types themselves. Dark mode has its own steps of each. */
+:root{--s1:#94475b;--s2:#b08d3f;--s3:#805592;--s4:#4fa2d0;--s5:#247448;--s6:#7f8dd2;--s7:#9f5b32;--s-other:#b5a9ae;
+  --w-red:#7b1e3a;--w-white:#f1ecd8;--w-dessert:#b08a2e;--w-rose:#e4b5bd;--w-port:#7c4178;--w-sparkling:#e6d07a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --s1:#ae5e72;--s2:#b08d3f;--s3:#986cab;--s4:#4fa2d0;--s5:#3f8c5e;--s6:#7f8dd2;--s7:#b97249;--s-other:#6e5d66;
+  --w-red:#a02a4c;--w-white:#e6dfc6;--w-dessert:#a8862c;--w-rose:#d6a2ac;--w-port:#a2649c;--w-sparkling:#d6be68}}
+:root[data-theme="dark"]{--s1:#ae5e72;--s2:#b08d3f;--s3:#986cab;--s4:#4fa2d0;--s5:#3f8c5e;--s6:#7f8dd2;--s7:#b97249;--s-other:#6e5d66;
+  --w-red:#a02a4c;--w-white:#e6dfc6;--w-dessert:#a8862c;--w-rose:#d6a2ac;--w-port:#a2649c;--w-sparkling:#d6be68}
+.s-1{fill:var(--s1);background:var(--s1)}.s-2{fill:var(--s2);background:var(--s2)}.s-3{fill:var(--s3);background:var(--s3)}
+.s-4{fill:var(--s4);background:var(--s4)}.s-5{fill:var(--s5);background:var(--s5)}.s-6{fill:var(--s6);background:var(--s6)}
+.s-7{fill:var(--s7);background:var(--s7)}.s-other{fill:var(--s-other);background:var(--s-other)}
+.s-red{fill:var(--w-red);background:var(--w-red)}.s-white{fill:var(--w-white);background:var(--w-white)}
+.s-dessert{fill:var(--w-dessert);background:var(--w-dessert)}.s-rose{fill:var(--w-rose);background:var(--w-rose)}
+.s-port{fill:var(--w-port);background:var(--w-port)}.s-sparkling{fill:var(--w-sparkling);background:var(--w-sparkling)}
+.sw{box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.pie-edge{fill:none;stroke:var(--muted);stroke-opacity:.35;stroke-width:1px}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.chart{margin:0;display:flex;flex-direction:column;gap:12px}
+.chart figcaption{display:flex;flex-direction:column}
+.chart figcaption .k{font-size:.82rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.chart figcaption .v{font:700 1.3rem/1.25 Fraunces,Georgia,serif}
+.pie svg{display:block;width:100%;max-width:240px;margin:0 auto}
+.hist svg{display:block;width:100%;height:auto}
+.pie.failed,.hist.failed{color:var(--muted);font-size:.9rem}
+.slice{stroke:var(--card);stroke-width:2px}
+.slice:hover{opacity:.85}
+.bar{fill:var(--red)}
+.hit{fill:transparent}
+.hit:hover{fill:var(--ink);fill-opacity:.06}
+.grid line{stroke:var(--line)}
+.axis text{fill:var(--muted);font:12px Karla,sans-serif}
+.axis line{stroke:var(--line)}
+.legend{width:100%;border-collapse:collapse;border:0;font-size:.92rem}
+.legend td{padding:3px 0;border:0;border-top:1px solid var(--line);background:none}
+.legend td+td{text-align:right;padding-left:10px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.legend .total td{font-weight:600}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+.note{color:var(--muted);font-size:.9rem;margin:0}
+.chart details summary{cursor:pointer;color:var(--muted);font-weight:600;font-size:.9rem}
+.chart details table{margin-top:6px}
+.chart-tip{position:absolute;pointer-events:none;opacity:0;background:var(--ink);color:var(--bg);
+  padding:6px 10px;border-radius:8px;font-size:.9rem;line-height:1.35;transition:opacity .1s;z-index:10}
+@media (max-width:760px){.charts{grid-template-columns:1fr}}
