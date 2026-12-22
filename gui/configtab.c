@@ -4,7 +4,8 @@
  *         without editing it by hand.
  *
  * The tab shows the duty and VAT rates, the litres in each bottle size
- * in the sizes table, which statuses mean "at home" and "in bond", and
+ * in the sizes table, which statuses mean "at home", "in bond" and
+ * duty-paid storage, and
  * the default values filled in on the Add wine form.
  * Save writes them to the settings file (keeping its comments) and
  * they are used straight away; Revert puts back the saved values.
@@ -42,6 +43,7 @@ typedef struct
                               gWineForm, in field order             */
     GtkWidget *home;     /**< Status meaning "at home"               */
     GtkWidget *bond;     /**< Status meaning "in bond"               */
+    GtkWidget *paid;     /**< Status meaning duty-paid storage       */
     GtkWidget *where;    /**< Says which file is used                */
     GtkWidget *message;  /**< Message line                           */
 } ConfigTab;
@@ -366,10 +368,13 @@ static GtkWidget *BuildStatusSection(ConfigTab *tab)
 
     tab->home = StatusCombo(names);
     tab->bond = StatusCombo(names);
+    tab->paid = StatusCombo(names);
     AddRow(grid, 0, "_At home", tab->home,
            "wine moved home gets this status");
     AddRow(grid, 1, "In _bond", tab->bond,
            "wine with this status pays duty and VAT when moved home");
+    AddRow(grid, 2, "_Duty paid", tab->paid,
+           "wine in duty-paid storage (a choice on the Import tab)");
 
     if(names != NULL)
         g_ptr_array_unref(names);
@@ -413,6 +418,7 @@ static void ShowValues(ConfigTab *tab)
     }
     ChooseStatus(tab->home, c->homeStatus);
     ChooseStatus(tab->bond, c->bondStatus);
+    ChooseStatus(tab->paid, c->paidStatus);
     for(i = 0; i < tab->defaults->len; i++)
     {
         char *value = ConfigDefault(c, gWineForm.title,
@@ -432,6 +438,25 @@ static void ShowValues(ConfigTab *tab)
 }
 
 /**
+ * \brief  Copies the default values for the Add wine form from their
+ *         boxes into the settings.
+ * \param[in] tab  The tab
+ */
+static void SetDefaults(ConfigTab *tab)
+{
+    guint i;
+
+    for(i = 0; i < tab->defaults->len; i++)
+    {
+        char *text = g_strstrip(g_strdup(gtk_entry_get_text(
+                                         DefaultEntry(tab, (int)i))));
+        ConfigSetDefault(tab->config, gWineForm.title,
+                         gWineForm.fields[i].label, text);
+        g_free(text);
+    }
+}
+
+/**
  * \brief  Called when Save is pressed: checks the values, writes them
  *         to the settings file and starts using them.
  * \param[in] button  The Save button (unused)
@@ -444,13 +469,16 @@ static void OnSave(GtkButton *button, gpointer data)
     GString    *error = g_string_new(NULL);
     const char *home  = gtk_combo_box_get_active_id(GTK_COMBO_BOX(tab->home));
     const char *bond  = gtk_combo_box_get_active_id(GTK_COMBO_BOX(tab->bond));
+    const char *paid  = gtk_combo_box_get_active_id(GTK_COMBO_BOX(tab->paid));
     guint       i;
 
     (void)button;
-    if((home == NULL) || (bond == NULL) || !g_strcmp0(home, bond))
+    if((home == NULL) || (bond == NULL) || (paid == NULL) ||
+       !g_strcmp0(home, bond) || !g_strcmp0(home, paid) ||
+       !g_strcmp0(bond, paid))
     {
-        MessageShow(tab->message, MESSAGE_ERROR, "At home and In bond "
-                    "must be two different statuses.");
+        MessageShow(tab->message, MESSAGE_ERROR, "At home, In bond and "
+                    "Duty paid must be three different statuses.");
         g_string_free(error, TRUE);
         return;
     }
@@ -469,14 +497,8 @@ static void OnSave(GtkButton *button, gpointer data)
     }
     ConfigSetText(c, "status", "home", home);
     ConfigSetText(c, "status", "bond", bond);
-    for(i = 0; i < tab->defaults->len; i++)
-    {
-        char *text = g_strstrip(g_strdup(gtk_entry_get_text(
-                                         DefaultEntry(tab, (int)i))));
-        ConfigSetDefault(c, gWineForm.title, gWineForm.fields[i].label,
-                         text);
-        g_free(text);
-    }
+    ConfigSetText(c, "status", "paid", paid);
+    SetDefaults(tab);
 
     if(ConfigRefresh(c, error) && ConfigSave(c, error))
     {

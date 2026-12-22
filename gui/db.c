@@ -426,6 +426,60 @@ static gboolean InsertRow(PGconn *conn, const FormSpec *form,
 }
 
 /**
+ * \brief  Adds new rows from the text of a form's fields, as a single
+ *         transaction: if anything fails, nothing is added.
+ * \param[in]  conn      Database connection
+ * \param[in]  form      The form
+ * \param[in]  nRows     How many rows to add
+ * \param[in]  rows      For each row, the text of each field, in form
+ *                       order
+ * \param[out] firstKey  The first new row's key (the others follow it)
+ * \param[out] badRow    Index of the row at fault, or -1
+ * \param[out] badField  Index of the field at fault, or -1
+ * \param[out] error     Set to a message for the user if it failed
+ * \return  TRUE if every row was added
+ */
+gboolean DbAddRows(PGconn *conn, const FormSpec *form, int nRows,
+                   const char * const * const *rows, int *firstKey,
+                   int *badRow, int *badField, GString *error)
+{
+    GString  *ignored = NULL;
+    gboolean  ok      = FALSE;
+    int       row;
+
+    *badRow   = -1;
+    *badField = -1;
+    g_string_truncate(error, 0);
+    if(!DbCheckConnection(conn, error) || !DbRunCommand(conn, "BEGIN", error))
+        return(FALSE);
+
+    for(ok = TRUE, row = 0; ok && (row < nRows); row++)
+    {
+        ColumnList *columns = ColumnListNew();
+        int         key     = 0;
+
+        *badRow = row;
+        ok = BuildColumns(conn, form, rows[row], columns, badField, error) &&
+             InsertRow(conn, form, columns, &key, error);
+        if(row == 0)
+            *firstKey = key;
+        ColumnListFree(columns);
+    }
+
+    if(ok && DbRunCommand(conn, "COMMIT", error))
+    {
+        *badRow = -1;
+        return(TRUE);
+    }
+
+    /* Undo it all, keeping the message about what went wrong */
+    ignored = g_string_new(NULL);
+    DbRunCommand(conn, "ROLLBACK", ignored);
+    g_string_free(ignored, TRUE);
+    return(FALSE);
+}
+
+/**
  * \brief  Adds a new row from the text of a form's fields, as a single
  *         transaction: if anything fails, nothing is added.
  * \param[in]  conn      Database connection
@@ -440,25 +494,8 @@ gboolean DbAddRow(PGconn *conn, const FormSpec *form,
                   const char * const *texts, int *newKey, int *badField,
                   GString *error)
 {
-    ColumnList *columns = ColumnListNew();
-    gboolean    ok      = FALSE;
+    int badRow = -1;
 
-    *badField = -1;
-    g_string_truncate(error, 0);
-    if(DbCheckConnection(conn, error) && DbRunCommand(conn, "BEGIN", error))
-    {
-        ok = BuildColumns(conn, form, texts, columns, badField, error) &&
-             InsertRow(conn, form, columns, newKey, error) &&
-             DbRunCommand(conn, "COMMIT", error);
-
-        if(!ok)
-        {
-            GString *ignored = g_string_new(NULL);
-            DbRunCommand(conn, "ROLLBACK", ignored);
-            g_string_free(ignored, TRUE);
-        }
-    }
-
-    ColumnListFree(columns);
-    return(ok);
+    return(DbAddRows(conn, form, 1, &texts, newKey, &badRow, badField,
+                     error));
 }

@@ -2,7 +2,8 @@
  * \file   message.c
  * \brief  Widgets shared by every tab: the message line shown under
  *         a form or list (plain, a green tick for success, or a red
- *         cross for an error), and the Exit button.
+ *         cross for an error), the Exit button, and a dialog asking the
+ *         user to confirm something.
  */
 
 #include "message.h"
@@ -71,4 +72,30 @@ GtkWidget *ExitButtonNew(void)
     gtk_widget_set_tooltip_text(button, "Close winemanager");
     g_signal_connect(button, "clicked", G_CALLBACK(OnExit), NULL);
     return(button);
+}
+
+/**
+ * \brief  Asks the user to confirm something.
+ * \param[in] widget  Any widget in the window, to place the question
+ * \param[in] text    The question
+ * \param[in] button  Text of the button that goes ahead
+ * \return  TRUE if the user chose to go ahead
+ */
+gboolean MessageConfirm(GtkWidget *widget, const char *text,
+                        const char *button)
+{
+    GtkWidget *top    = gtk_widget_get_toplevel(widget);
+    GtkWidget *dialog = gtk_message_dialog_new(
+                            GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
+                            GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION,
+                            GTK_BUTTONS_NONE, "%s", text);
+    int        answer;
+
+    gtk_dialog_add_buttons(GTK_DIALOG(dialog), "_Cancel",
+                           GTK_RESPONSE_CANCEL, button, GTK_RESPONSE_OK,
+                           NULL);
+    gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_OK);
+    answer = gtk_dialog_run(GTK_DIALOG(dialog));
+    gtk_widget_destroy(dialog);
+    return(answer == GTK_RESPONSE_OK);
 }

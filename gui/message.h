@@ -20,5 +20,7 @@ typedef enum
 GtkWidget *MessageNew(void);
 void       MessageShow(GtkWidget *label, MessageKind kind, const char *text);
 GtkWidget *ExitButtonNew(void);
+gboolean   MessageConfirm(GtkWidget *widget, const char *text,
+                          const char *button);
 
 #endif

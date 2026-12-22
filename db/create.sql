@@ -15,7 +15,7 @@ CREATE TABLE types (
 
 CREATE TABLE locations (
    locid    INT PRIMARY KEY,
-   name     CHAR(20)
+   name     CHAR(30)
 );
 
 CREATE TABLE status (
@@ -58,7 +58,7 @@ CREATE TABLE collection (
    drink_from   INT,
    drink_to     INT,
    notes        char(80),
-   scores       char(80),
+   scores       char(120),
    CONSTRAINT fk_collection_winenames FOREIGN KEY (winenameid)
               REFERENCES winenames (winenameid),
    CONSTRAINT fk_collection_producers FOREIGN KEY (prodid)

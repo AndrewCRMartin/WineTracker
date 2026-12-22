@@ -69,32 +69,6 @@ static void ResolveFree(gpointer data)
 }
 
 /**
- * \brief  Asks the user to confirm something.
- * \param[in] widget  Any widget in the window, to place the question
- * \param[in] text    The question
- * \param[in] button  Text of the button that goes ahead
- * \return  TRUE if the user chose to go ahead
- */
-static gboolean Confirm(GtkWidget *widget, const char *text,
-                        const char *button)
-{
-    GtkWidget *top    = gtk_widget_get_toplevel(widget);
-    GtkWidget *dialog = gtk_message_dialog_new(
-                            GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
-                            GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION,
-                            GTK_BUTTONS_NONE, "%s", text);
-    int        answer;
-
-    gtk_dialog_add_buttons(GTK_DIALOG(dialog), "_Cancel",
-                           GTK_RESPONSE_CANCEL, button, GTK_RESPONSE_OK,
-                           NULL);
-    gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_OK);
-    answer = gtk_dialog_run(GTK_DIALOG(dialog));
-    gtk_widget_destroy(dialog);
-    return(answer == GTK_RESPONSE_OK);
-}
-
-/**
  * \brief  Makes a label for a cell of the list.
  * \param[in] text    The text
  * \param[in] number  TRUE to right-align it
@@ -163,7 +137,7 @@ static void OnDelete(GtkButton *button, gpointer data)
                                         "without taking them off the "
                                         "collection?", wine);
 
-    if(Confirm(GTK_WIDGET(button), ask, "_Delete"))
+    if(MessageConfirm(GTK_WIDGET(button), ask, "_Delete"))
     {
         if(DrunkDelete(tab->conn, row->key, error))
         {
@@ -338,7 +312,7 @@ static void OnResolveAll(GtkButton *button, gpointer data)
         MessageShow(tab->message, MESSAGE_PLAIN, "Every row is set to 0, "
                     "so there is nothing to resolve.");
     }
-    else if(Confirm(GTK_WIDGET(button), text, "_Resolve all"))
+    else if(MessageConfirm(GTK_WIDGET(button), text, "_Resolve all"))
     {
         if(DrunkResolve(tab->conn, n, keys, counts, error))
         {

@@ -19,8 +19,8 @@ enum
 {
     COL_INDEX,     /**< Index of the StockItem in Withdraw.items    */
     COL_STATUS,    /**< Where it is held                            */
+    COL_LOCATION,  /**< Location where it is held                   */
     COL_REGION,    /**< Region                                      */
-    COL_PRODUCER,  /**< Producer                                    */
     COL_WINE,      /**< Wine name                                   */
     COL_VINTAGE,   /**< Vintage                                     */
     COL_SIZE,      /**< Bottle size                                 */
@@ -43,12 +43,12 @@ static const ListColumn gColumns[] =
 {
     { "Held",     COL_STATUS,   FALSE },
     { "Region",   COL_REGION,   FALSE },
-    { "Producer", COL_PRODUCER, FALSE },
     { "Wine",     COL_WINE,     FALSE },
     { "Vintage",  COL_VINTAGE,  FALSE },
     { "Size",     COL_SIZE,     FALSE },
     { "Bottles",  COL_BOTTLES,  TRUE  },
     { "Price",    COL_PRICE,    TRUE  },
+    { "Location", COL_LOCATION, FALSE },
 };
 
 /** Everything the tab needs to remember. */
@@ -135,15 +135,16 @@ static void AddToStore(Withdraw *w, const StockItem *item, int index)
 {
     GtkTreeIter iter;
     char *price  = g_strdup_printf("£%.2f", item->price);
-    char *all    = g_strjoin(" ", item->status, item->region,
-                             item->producer, item->wine, item->vintage,
-                             item->size, NULL);
+    char *all    = g_strjoin(" ", item->status, item->location,
+                             item->region, item->producer, item->wine,
+                             item->vintage, item->size, NULL);
     char *folded = g_utf8_casefold(all, -1);
 
     gtk_list_store_append(w->store, &iter);
     gtk_list_store_set(w->store, &iter, COL_INDEX, index,
-                       COL_STATUS, item->status, COL_REGION, item->region,
-                       COL_PRODUCER, item->producer, COL_WINE, item->wine,
+                       COL_STATUS, item->status,
+                       COL_LOCATION, item->location,
+                       COL_REGION, item->region, COL_WINE, item->wine,
                        COL_VINTAGE, item->vintage, COL_SIZE, item->size,
                        COL_BOTTLES, item->bottles, COL_PRICE, price,
                        COL_SEARCH, folded, -1);
@@ -453,7 +454,8 @@ GtkWidget *WithdrawNew(PGconn *conn, const Config *config)
 
     w->search = gtk_search_entry_new();
     gtk_entry_set_placeholder_text(GTK_ENTRY(w->search), "Search by "
-                                   "producer, wine, region, vintage ...");
+                                   "wine, location, region, vintage, "
+                                   "producer ...");
     g_signal_connect(w->search, "search-changed",
                      G_CALLBACK(OnSearchChanged), w);
     gtk_label_set_xalign(GTK_LABEL(intro), 0.0);

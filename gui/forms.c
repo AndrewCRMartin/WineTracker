@@ -57,7 +57,7 @@ static const Field gWineFields[] =
     DIRECT("Bottles",   "bottles",    ConvertInteger, NULL,      TRUE,
            "Number of bottles bought"),
     LOOKUP("Location",  "locid",      "locations", "locid",      FALSE,
-           "Where the bottles are kept"),
+           "Where the bottles are kept (for wine in bond, the merchant)"),
     DIRECT("Price",     "price",      ConvertMoney, NULL,        FALSE,
            "Price paid per bottle, in pounds"),
     LOOKUP("Status",    "statusid",   "status",    "statusid",   TRUE,

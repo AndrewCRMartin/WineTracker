@@ -111,6 +111,8 @@ gboolean ConvertVintage(const Field *field, const char *text,
                         ColumnList *columns, GString *error);
 gboolean ConvertDrink(const Field *field, const char *text,
                       ColumnList *columns, GString *error);
+gboolean ConvertDate(const Field *field, const char *text,
+                     ColumnList *columns, GString *error);
 
 /* Automatic values (convert.c) */
 char    *AutoToday(void);

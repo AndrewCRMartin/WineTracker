@@ -9,6 +9,7 @@
  * FieldConverter signature and name it in forms.c.
  */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
@@ -257,6 +258,116 @@ gboolean ConvertDrink(const Field *field, const char *text,
     ColumnListAdd(columns, "drink_from", from);
     ColumnListAdd(columns, "drink_to", to);
     g_string_free(drink, TRUE);
+    return(TRUE);
+}
+
+/** Names of the months, for dates such as "May 2009". */
+static const char *gMonths[] =
+{
+    "january", "february", "march", "april", "may", "june", "july",
+    "august", "september", "october", "november", "december"
+};
+
+/**
+ * \brief  Reads a date written with numbers: 2021-05-13, or day first
+ *         as 13/5/21, 13/5/2021 or 13.5.21 (a two-digit year is
+ *         2000 and after).
+ * \param[in]  text   The text
+ * \param[out] date   The date
+ * \return  TRUE if the text is such a date
+ */
+static gboolean ReadNumericDate(const char *text, GDate *date)
+{
+    int  a = 0, b = 0, c = 0;
+    char sep1 = 0, sep2 = 0, extra = 0;
+
+    if(sscanf(text, "%d%c%d%c%d%c", &a, &sep1, &b, &sep2, &c, &extra) != 5)
+        return(FALSE);
+    if((sep1 == '-') && (sep2 == '-') && (a > 31))        /* 2021-05-13 */
+    {
+        int year = a;
+
+        a = c;
+        c = year;
+    }
+    else if(!(((sep1 == '/') && (sep2 == '/')) ||
+              ((sep1 == '.') && (sep2 == '.'))))
+        return(FALSE);
+
+    if(c < 100)
+        c += 2000;
+    if(!g_date_valid_dmy((GDateDay)a, (GDateMonth)b, (GDateYear)c))
+        return(FALSE);
+    g_date_set_dmy(date, (GDateDay)a, (GDateMonth)b, (GDateYear)c);
+    return(TRUE);
+}
+
+/**
+ * \brief  Reads a date written with the month's name: "May 2009" (the
+ *         1st of the month is used) or "13 May 2009". Three letters of
+ *         the name are enough.
+ * \param[in]  text   The text
+ * \param[out] date   The date
+ * \return  TRUE if the text is such a date
+ */
+static gboolean ReadNamedDate(const char *text, GDate *date)
+{
+    char  name[32] = "";
+    char  extra    = 0;
+    int   day      = 1;
+    int   year     = 0;
+    guint month;
+
+    if((sscanf(text, "%31[A-Za-z] %d %c", name, &year, &extra) != 2) &&
+       (sscanf(text, "%d %31[A-Za-z] %d %c", &day, name, &year, &extra)
+        != 3))
+        return(FALSE);
+
+    for(month = 0; month < G_N_ELEMENTS(gMonths); month++)
+        if((strlen(name) >= 3) &&
+           !g_ascii_strncasecmp(gMonths[month], name, strlen(name)))
+            break;
+
+    if((month == G_N_ELEMENTS(gMonths)) ||
+       !g_date_valid_dmy((GDateDay)day, (GDateMonth)(month + 1),
+                         (GDateYear)year))
+        return(FALSE);
+    g_date_set_dmy(date, (GDateDay)day, (GDateMonth)(month + 1),
+                   (GDateYear)year);
+    return(TRUE);
+}
+
+/**
+ * \brief  Converter for a date, stored as YYYY-MM-DD (as AutoToday()
+ *         makes it), from 2021-05-13, 13/5/21, 13/5/2021, 13.5.21,
+ *         13 May 2021 or May 2021 (the 1st of the month).
+ * \param[in]  field    The field
+ * \param[in]  text     The text, trimmed
+ * \param[out] columns  The column is added here
+ * \param[out] error    Set to a message if the text is not a date
+ * \return  TRUE if the text was valid (or empty)
+ */
+gboolean ConvertDate(const Field *field, const char *text,
+                     ColumnList *columns, GString *error)
+{
+    GDate date;
+    char  buffer[16];
+
+    g_date_clear(&date, 1);
+    if(*text == '\0')
+    {
+        ColumnListAdd(columns, field->column, "");
+        return(TRUE);
+    }
+    if(!ReadNumericDate(text, &date) && !ReadNamedDate(text, &date))
+    {
+        g_string_printf(error, "%s must be a date, e.g. 13/5/21 (day "
+                        "first), 2021-05-13 or May 2021.", field->label);
+        return(FALSE);
+    }
+
+    g_date_strftime(buffer, sizeof(buffer), "%Y-%m-%d", &date);
+    ColumnListAdd(columns, field->column, buffer);
     return(TRUE);
 }
 

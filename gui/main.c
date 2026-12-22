@@ -19,6 +19,7 @@
 #include "withdraw.h"
 #include "configtab.h"
 #include "resolve.h"
+#include "import.h"
 #include "config.h"
 
 /** Window title. */
@@ -79,12 +80,24 @@ static GtkWidget *ResolvePage(PGconn *conn, Config *config)
     return(ResolveNew(conn, config));
 }
 
+/**
+ * \brief  Builds the Import tab (import.c).
+ * \param[in] conn    Database connection
+ * \param[in] config  Settings (the status names)
+ * \return  The tab's contents
+ */
+static GtkWidget *ImportPage(PGconn *conn, Config *config)
+{
+    return(ImportNew(conn, config));
+}
+
 /** The tabs, in order. To add a task, write a PageBuilder and add it. */
 static const Page gPages[] =
 {
     { "Add wine",      AddWinePage },
     { "Withdraw Wine", WithdrawPage },
     { "Resolve",       ResolvePage },
+    { "Import",        ImportPage },
     { "Config",        ConfigTabNew },
 };
 

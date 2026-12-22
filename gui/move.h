@@ -15,6 +15,7 @@ typedef struct
 {
     int      key;        /**< collectionid                          */
     char    *status;     /**< Where it is held, e.g. "In bond"      */
+    char    *location;   /**< Location there (may be empty)         */
     char    *region;     /**< Region                                */
     char    *producer;   /**< Producer (may be empty)               */
     char    *wine;       /**< Wine name                             */

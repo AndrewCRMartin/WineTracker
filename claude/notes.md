@@ -122,9 +122,14 @@ Add the ability to add default values for each of the values in the config. Thes
 
 The 'Clear' button on 'Add Wine' should clear the form completely. Add a 'Reset' button that sets the form back to any defaults that have been set.
 
+In the winemanager 'Withdraw Wine' tab, remove the Producer column and add a location column as the last column
 
+Add an 'Import' tab to the winemanager. This should import a CSV file in which the columns can come in any order with headers in the first row (upper, lower or mixed case) to give the meaning of the column. There should be 3 buttons below the 'tab' buttons to spacify the 'status' ('In Bond', 'Duty-Paid Storage', 'At Home'). This should accept all of the fields present in the 'Add Wine' page and should document the legal columns names on the page. The wine's name, type, region, and number of bottles should be required fields with all others optional. The size should default to a standard 75cl bottle if not specified.
 
+  
+For in-bond wines, the location will be the name of the merchant. Consequently, whether 'Location' or 'Merchant' is specified when a CSV file is loaded as 'In bond', then both database fields should be populated. Line 56: Modify the location field in the database to allow 30 characters. Line 18: modify the score field to hold 120 characters. Line 35: round to the nearest integer bottle size if within 0.1 of a bottle.  Change "N&P" in the current vendor list to "Nickolls&Perks". Make Updated an importable field (unlike in the 'Add Wine' form)
 
+Change all the dates to the 2026-12-22 format then commit and push
 
 
 ----------------------------------------------------------------------
@@ -134,6 +139,16 @@ Todo
 
 Restart with
 claude --resume 3444249d-74e7-41c8-a495-fdf61f0fd8ca
+
+
+
+The 'Withdraw Wine' table should indicate the type of the wine using the same colour scheme used for the pie charts in the web interface.
+
+
+Add an 'Edit' tab. This should provide a full list of the wines in the database and then, clicking a wine will bring up a form where all fields can be modified. The full list should have an 'Exit' button at the bottom left. The edit form should have an 'Exit' button bottom left and 'Cancel' and 'Save' buttons bottom right.
+
+
+
 
 
 

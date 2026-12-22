@@ -1,7 +1,7 @@
 /**
  * \file   config.h
  * \brief  Settings from winemanager.conf: duty and VAT rates, bottle
- *         sizes and status names.
+ *         sizes, status names and default values.
  */
 
 #ifndef CONFIG_H
@@ -19,6 +19,8 @@ typedef struct
     GKeyFile   *defaults;    /**< The built-in settings                */
     char       *homeStatus;  /**< Status name for wine at home         */
     char       *bondStatus;  /**< Status name for wine in bond         */
+    char       *paidStatus;  /**< Status name for wine in duty-paid
+                                  storage                              */
     char       *source;      /**< Where the settings came from         */
     char       *savePath;    /**< File the settings are saved to       */
 } Config;

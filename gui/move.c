@@ -27,13 +27,15 @@
     "SELECT s.collectionid, COALESCE(TRIM(st.name), ''), "              \
     "COALESCE(TRIM(r.name), ''), COALESCE(TRIM(p.name), ''), "          \
     "COALESCE(TRIM(w.name), ''), " SHOW_VINTAGE ", "                    \
-    "COALESCE(TRIM(z.name), ''), s.remaining, COALESCE(s.price, 0) "    \
+    "COALESCE(TRIM(z.name), ''), s.remaining, COALESCE(s.price, 0), "   \
+    "COALESCE(TRIM(l.name), '') "                                       \
     "FROM " STOCK_SQL                                                   \
+    "LEFT JOIN locations l ON l.locid = s.locid "                       \
     "LEFT JOIN region r ON r.regionid = s.regionid "                    \
     "LEFT JOIN producers p ON p.prodid = s.prodid "                     \
     "LEFT JOIN winenames w ON w.winenameid = s.winenameid "             \
     "WHERE s.remaining > 0 AND COALESCE(TRIM(st.name), '') <> $1 "      \
-    "ORDER BY 2, 3, 4, 5, s.vintage"
+    "ORDER BY 2, 3, 5, s.vintage"
 
 /**
  * \brief  Frees a StockItem.
@@ -44,6 +46,7 @@ static void StockItemFree(gpointer data)
     StockItem *item = data;
 
     g_free(item->status);
+    g_free(item->location);
     g_free(item->region);
     g_free(item->producer);
     g_free(item->wine);
@@ -87,6 +90,7 @@ GPtrArray *MoveListStock(PGconn *conn, const Config *config,
         item->size     = g_strdup(PQgetvalue(result, row, 6));
         item->bottles  = atoi(PQgetvalue(result, row, 7));
         item->price    = g_ascii_strtod(PQgetvalue(result, row, 8), NULL);
+        item->location = g_strdup(PQgetvalue(result, row, 9));
         item->inBond   = !g_strcmp0(item->status, config->bondStatus);
         g_ptr_array_add(items, item);
     }

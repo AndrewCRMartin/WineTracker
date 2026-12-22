@@ -33,5 +33,8 @@ int        DbTextLength(PGconn *conn, const FormSpec *form,
 gboolean   DbAddRow(PGconn *conn, const FormSpec *form,
                     const char * const *texts, int *newKey,
                     int *badField, GString *error);
+gboolean   DbAddRows(PGconn *conn, const FormSpec *form, int nRows,
+                     const char * const * const *rows, int *firstKey,
+                     int *badRow, int *badField, GString *error);
 
 #endif

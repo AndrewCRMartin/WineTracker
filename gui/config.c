@@ -142,13 +142,16 @@ gboolean ConfigRefresh(Config *config, GString *error)
 
     g_free(config->homeStatus);
     g_free(config->bondStatus);
+    g_free(config->paidStatus);
     config->homeStatus = ConfigValue(config, "status", "home");
     config->bondStatus = ConfigValue(config, "status", "bond");
+    config->paidStatus = ConfigValue(config, "status", "paid");
     if((config->homeStatus == NULL) || (config->bondStatus == NULL) ||
-       (*config->homeStatus == '\0') || (*config->bondStatus == '\0'))
+       (config->paidStatus == NULL) || (*config->homeStatus == '\0') ||
+       (*config->bondStatus == '\0') || (*config->paidStatus == '\0'))
     {
-        g_string_printf(error, "Settings home and bond in [status] of %s "
-                        "are needed.", config->source);
+        g_string_printf(error, "Settings home, bond and paid in [status] "
+                        "of %s are needed.", config->source);
         return(FALSE);
     }
     return(TRUE);
@@ -356,6 +359,7 @@ void ConfigFree(Config *config)
     g_key_file_free(config->defaults);
     g_free(config->homeStatus);
     g_free(config->bondStatus);
+    g_free(config->paidStatus);
     g_free(config->source);
     g_free(config->savePath);
     g_free(config);
