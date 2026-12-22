@@ -4,15 +4,18 @@
  *         and move it home.
  *
  * The list shows every wine with bottles left that is not at home.
- * Typing in the search box narrows it to wines containing every word
- * typed. Choosing a wine shows what its price will be at home; Move
- * moves the number of bottles chosen (see move.c).
+ * Each wine's type is shown with its colour from the web pages' charts
+ * (typecolour.c), and clicking a column's heading sorts by it (again to
+ * reverse it). Typing in the search box narrows it to wines containing
+ * every word typed. Choosing a wine shows what its price will be at
+ * home; Move moves the number of bottles chosen (see move.c).
  */
 
 #include <string.h>
 #include "withdraw.h"
 #include "move.h"
 #include "message.h"
+#include "typecolour.h"
 
 /** Columns of the list's model. */
 enum
@@ -22,33 +25,61 @@ enum
     COL_LOCATION,  /**< Location where it is held                   */
     COL_REGION,    /**< Region                                      */
     COL_WINE,      /**< Wine name                                   */
-    COL_VINTAGE,   /**< Vintage                                     */
+    COL_TYPE,      /**< Type, e.g. Red                              */
+    COL_SWATCH,    /**< The type's colour (GdkPixbuf)               */
+    COL_VINTAGE,   /**< Vintage, as text                            */
+    COL_YEAR,      /**< Vintage for sorting: NV first, [2010] as
+                        2010                                        */
     COL_SIZE,      /**< Bottle size                                 */
     COL_BOTTLES,   /**< Bottles left                                */
     COL_PRICE,     /**< Price per bottle, as text                   */
+    COL_COST,      /**< Price per bottle, for sorting               */
     COL_SEARCH,    /**< All the text, case-folded, for searching    */
     N_COLS
 };
+
+/**
+ * \brief  Gives the type of each column of the list's model.
+ * \param[out] types  The types, in enum order
+ */
+static void ModelTypes(GType types[N_COLS])
+{
+    int i;
+
+    for(i = 0; i < N_COLS; i++)
+        types[i] = G_TYPE_STRING;
+    types[COL_INDEX]   = G_TYPE_INT;
+    types[COL_SWATCH]  = GDK_TYPE_PIXBUF;
+    types[COL_YEAR]    = G_TYPE_INT;
+    types[COL_BOTTLES] = G_TYPE_INT;
+    types[COL_COST]    = G_TYPE_DOUBLE;
+}
 
 /** A column shown in the list. */
 typedef struct
 {
     const char *title;   /**< Column heading                        */
     int         column;  /**< Model column it shows                 */
+    int         sort;    /**< Model column it is sorted by          */
+    int         swatch;  /**< Model column of a colour shown before
+                              it, or -1                             */
     gboolean    number;  /**< TRUE to right-align it                */
+    int         chars;   /**< Width in characters, longer text being
+                              cut short with "...", or 0 to fit it  */
 } ListColumn;
 
-/** The columns shown, in order. */
+/** The columns shown, in order. Clicking a heading sorts by it. */
 static const ListColumn gColumns[] =
 {
-    { "Held",     COL_STATUS,   FALSE },
-    { "Region",   COL_REGION,   FALSE },
-    { "Wine",     COL_WINE,     FALSE },
-    { "Vintage",  COL_VINTAGE,  FALSE },
-    { "Size",     COL_SIZE,     FALSE },
-    { "Bottles",  COL_BOTTLES,  TRUE  },
-    { "Price",    COL_PRICE,    TRUE  },
-    { "Location", COL_LOCATION, FALSE },
+    { "Held",     COL_STATUS,   COL_STATUS,   -1,         FALSE, 0  },
+    { "Region",   COL_REGION,   COL_REGION,   -1,         FALSE, 0  },
+    { "Wine",     COL_WINE,     COL_WINE,     -1,         FALSE, 24 },
+    { "Type",     COL_TYPE,     COL_TYPE,     COL_SWATCH, FALSE, 0  },
+    { "Vintage",  COL_VINTAGE,  COL_YEAR,     -1,         FALSE, 0  },
+    { "Size",     COL_SIZE,     COL_SIZE,     -1,         FALSE, 0  },
+    { "Bottles",  COL_BOTTLES,  COL_BOTTLES,  -1,         TRUE,  0  },
+    { "Price",    COL_PRICE,    COL_COST,     -1,         TRUE,  0  },
+    { "Location", COL_LOCATION, COL_LOCATION, -1,         FALSE, 0  },
 };
 
 /** Everything the tab needs to remember. */
@@ -59,6 +90,8 @@ typedef struct
     GPtrArray    *items;    /**< StockItems listed                    */
     GtkListStore *store;    /**< The wines                            */
     GtkTreeModel *filter;   /**< The wines matching the search        */
+    GtkTreeModel *sorted;   /**< Those, sorted as the user chooses    */
+    GHashTable   *swatches; /**< Colour of each type (GdkPixbuf)      */
     GtkWidget    *view;     /**< The list                             */
     GtkWidget    *search;   /**< Search box                           */
     GtkWidget    *spin;     /**< Number of bottles to move            */
@@ -77,8 +110,10 @@ static void WithdrawFree(gpointer data)
 
     if(w->items != NULL)
         g_ptr_array_unref(w->items);
+    g_object_unref(w->sorted);
     g_object_unref(w->filter);
     g_object_unref(w->store);
+    g_hash_table_unref(w->swatches);
     g_free(w);
 }
 
@@ -134,20 +169,30 @@ static StockItem *SelectedItem(Withdraw *w)
 static void AddToStore(Withdraw *w, const StockItem *item, int index)
 {
     GtkTreeIter iter;
-    char *price  = g_strdup_printf("£%.2f", item->price);
-    char *all    = g_strjoin(" ", item->status, item->location,
-                             item->region, item->producer, item->wine,
-                             item->vintage, item->size, NULL);
-    char *folded = g_utf8_casefold(all, -1);
+    char      *price  = g_strdup_printf("£%.2f", item->price);
+    char      *all    = g_strjoin(" ", item->status, item->location,
+                                  item->region, item->producer, item->wine,
+                                  item->type, item->vintage, item->size,
+                                  NULL);
+    char      *folded = g_utf8_casefold(all, -1);
+    GdkPixbuf *swatch = g_hash_table_lookup(w->swatches, item->type);
+
+    if(swatch == NULL)                  /* one swatch for each type */
+    {
+        swatch = TypeColourSwatch(w->view, item->type);
+        g_hash_table_insert(w->swatches, g_strdup(item->type), swatch);
+    }
 
     gtk_list_store_append(w->store, &iter);
     gtk_list_store_set(w->store, &iter, COL_INDEX, index,
                        COL_STATUS, item->status,
                        COL_LOCATION, item->location,
                        COL_REGION, item->region, COL_WINE, item->wine,
-                       COL_VINTAGE, item->vintage, COL_SIZE, item->size,
+                       COL_TYPE, item->type, COL_SWATCH, swatch,
+                       COL_VINTAGE, item->vintage,
+                       COL_YEAR, ABS(item->year), COL_SIZE, item->size,
                        COL_BOTTLES, item->bottles, COL_PRICE, price,
-                       COL_SEARCH, folded, -1);
+                       COL_COST, item->price, COL_SEARCH, folded, -1);
     g_free(folded);
     g_free(all);
     g_free(price);
@@ -352,6 +397,42 @@ static void OnMove(GtkButton *button, gpointer data)
 }
 
 /**
+ * \brief  Makes one column of the list: its heading, an optional colour
+ *         swatch, and its text. Clicking the heading sorts by it.
+ * \param[in] spec  What the column shows
+ * \return  The column
+ */
+static GtkTreeViewColumn *BuildColumn(const ListColumn *spec)
+{
+    GtkTreeViewColumn *column = gtk_tree_view_column_new();
+    GtkCellRenderer   *text   = gtk_cell_renderer_text_new();
+
+    gtk_tree_view_column_set_title(column, spec->title);
+    if(spec->swatch >= 0)
+    {
+        GtkCellRenderer *swatch = gtk_cell_renderer_pixbuf_new();
+
+        gtk_tree_view_column_pack_start(column, swatch, FALSE);
+        gtk_tree_view_column_add_attribute(column, swatch, "pixbuf",
+                                           spec->swatch);
+    }
+    if(spec->number)
+        g_object_set(text, "xalign", 1.0, NULL);
+    if(spec->chars > 0)
+    {
+        g_object_set(text, "ellipsize", PANGO_ELLIPSIZE_END,
+                     "width-chars", spec->chars, NULL);
+        gtk_tree_view_column_set_expand(column, TRUE);
+    }
+    gtk_tree_view_column_pack_start(column, text, TRUE);
+    gtk_tree_view_column_add_attribute(column, text, "text", spec->column);
+
+    gtk_tree_view_column_set_sort_column_id(column, spec->sort);
+    gtk_tree_view_column_set_resizable(column, TRUE);
+    return(column);
+}
+
+/**
  * \brief  Makes the list of wines, in a scrolled window.
  * \param[in] w  The tab
  * \return  The scrolled window
@@ -361,21 +442,12 @@ static GtkWidget *BuildList(Withdraw *w)
     GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
     guint      i;
 
-    w->view = gtk_tree_view_new_with_model(w->filter);
+    w->view = gtk_tree_view_new_with_model(w->sorted);
     gtk_tree_view_set_enable_search(GTK_TREE_VIEW(w->view), FALSE);
+    gtk_tree_view_set_tooltip_column(GTK_TREE_VIEW(w->view), COL_WINE);
     for(i = 0; i < G_N_ELEMENTS(gColumns); i++)
-    {
-        GtkCellRenderer   *cell = gtk_cell_renderer_text_new();
-        GtkTreeViewColumn *column;
-
-        if(gColumns[i].number)
-            g_object_set(cell, "xalign", 1.0, NULL);
-        column = gtk_tree_view_column_new_with_attributes(gColumns[i].title,
-                                       cell, "text", gColumns[i].column,
-                                       NULL);
-        gtk_tree_view_column_set_resizable(column, TRUE);
-        gtk_tree_view_append_column(GTK_TREE_VIEW(w->view), column);
-    }
+        gtk_tree_view_append_column(GTK_TREE_VIEW(w->view),
+                                    BuildColumn(&gColumns[i]));
     g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(w->view)),
                      "changed", G_CALLBACK(OnSelectionChanged), w);
 
@@ -439,17 +511,18 @@ GtkWidget *WithdrawNew(PGconn *conn, const Config *config)
                                       "it, and move it home.",
                                       config->homeStatus);
     GtkWidget *intro = gtk_label_new(hint);
+    GType      types[N_COLS];
 
     w->conn   = conn;
     w->config = config;
-    w->store  = gtk_list_store_new(N_COLS, G_TYPE_INT, G_TYPE_STRING,
-                                   G_TYPE_STRING, G_TYPE_STRING,
-                                   G_TYPE_STRING, G_TYPE_STRING,
-                                   G_TYPE_STRING, G_TYPE_INT,
-                                   G_TYPE_STRING, G_TYPE_STRING);
+    ModelTypes(types);
+    w->store  = gtk_list_store_newv(N_COLS, types);
     w->filter = gtk_tree_model_filter_new(GTK_TREE_MODEL(w->store), NULL);
     gtk_tree_model_filter_set_visible_func(GTK_TREE_MODEL_FILTER(w->filter),
                                            MatchesSearch, w, NULL);
+    w->sorted = gtk_tree_model_sort_new_with_model(w->filter);
+    w->swatches = g_hash_table_new_full(g_str_hash, g_str_equal, g_free,
+                                        g_object_unref);
     g_object_set_data_full(G_OBJECT(box), "withdraw", w, WithdrawFree);
 
     w->search = gtk_search_entry_new();

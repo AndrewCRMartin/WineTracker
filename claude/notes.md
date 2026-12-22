@@ -131,6 +131,9 @@ For in-bond wines, the location will be the name of the merchant. Consequently, 
 
 Change all the dates to the 2026-12-22 format then commit and push
 
+The 'Withdraw Wine' table should indicate the type of the wine using the same colour scheme used for the pie charts in the web interface. Make each column of the table sortable by clicking on the table headers.
+
+
 
 ----------------------------------------------------------------------
 
@@ -141,8 +144,6 @@ Restart with
 claude --resume 3444249d-74e7-41c8-a495-fdf61f0fd8ca
 
 
-
-The 'Withdraw Wine' table should indicate the type of the wine using the same colour scheme used for the pie charts in the web interface.
 
 
 Add an 'Edit' tab. This should provide a full list of the wines in the database and then, clicking a wine will bring up a form where all fields can be modified. The full list should have an 'Exit' button at the bottom left. The edit form should have an 'Exit' button bottom left and 'Cancel' and 'Save' buttons bottom right.

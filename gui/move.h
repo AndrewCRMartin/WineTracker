@@ -19,7 +19,10 @@ typedef struct
     char    *region;     /**< Region                                */
     char    *producer;   /**< Producer (may be empty)               */
     char    *wine;       /**< Wine name                             */
+    char    *type;       /**< Type, e.g. "Red"                      */
     char    *vintage;    /**< Vintage as typed, e.g. "2016" or "NV" */
+    int      year;       /**< Vintage as stored: 0 for NV, -2010 for
+                              [2010]                                */
     char    *size;       /**< Bottle size name                      */
     int      bottles;    /**< Bottles left (bought less drunk)      */
     double   price;      /**< Price per bottle                      */

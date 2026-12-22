@@ -28,9 +28,11 @@
     "COALESCE(TRIM(r.name), ''), COALESCE(TRIM(p.name), ''), "          \
     "COALESCE(TRIM(w.name), ''), " SHOW_VINTAGE ", "                    \
     "COALESCE(TRIM(z.name), ''), s.remaining, COALESCE(s.price, 0), "   \
-    "COALESCE(TRIM(l.name), '') "                                       \
+    "COALESCE(TRIM(l.name), ''), COALESCE(TRIM(t.name), ''), "          \
+    "COALESCE(s.vintage, 0) "                                           \
     "FROM " STOCK_SQL                                                   \
     "LEFT JOIN locations l ON l.locid = s.locid "                       \
+    "LEFT JOIN types t ON t.typeid = s.typeid "                         \
     "LEFT JOIN region r ON r.regionid = s.regionid "                    \
     "LEFT JOIN producers p ON p.prodid = s.prodid "                     \
     "LEFT JOIN winenames w ON w.winenameid = s.winenameid "             \
@@ -50,6 +52,7 @@ static void StockItemFree(gpointer data)
     g_free(item->region);
     g_free(item->producer);
     g_free(item->wine);
+    g_free(item->type);
     g_free(item->vintage);
     g_free(item->size);
     g_free(item);
@@ -91,6 +94,8 @@ GPtrArray *MoveListStock(PGconn *conn, const Config *config,
         item->bottles  = atoi(PQgetvalue(result, row, 7));
         item->price    = g_ascii_strtod(PQgetvalue(result, row, 8), NULL);
         item->location = g_strdup(PQgetvalue(result, row, 9));
+        item->type     = g_strdup(PQgetvalue(result, row, 10));
+        item->year     = atoi(PQgetvalue(result, row, 11));
         item->inBond   = !g_strcmp0(item->status, config->bondStatus);
         g_ptr_array_add(items, item);
     }
