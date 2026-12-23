@@ -52,6 +52,7 @@ sub CreateHeadings
             $HTML::wineColumn = $column if($heading eq "wine");
             push @HTML::priceColumn, $column if($heading =~ "price");
             $heading =~ s/([\w']+)/\u\L$1/;
+            $heading =~ tr/_/ /;                  # current_price: Current price
             push @theHeadings, $heading;
         }
         $column++;

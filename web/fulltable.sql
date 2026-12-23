@@ -9,7 +9,7 @@ SELECT
                           WHERE d.collectionid = c.collectionid), 0)) AS bottles,
    x.name AS size,
    c.price,
-   c.cprice,
+   c.cprice AS current_price,
    c.updated,
    c.drink,
    c.notes,
