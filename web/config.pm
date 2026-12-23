@@ -7,6 +7,23 @@ $config::dbsource = "dbi:Pg:dbname=$dbname;host=$dbhost";
 # only it can be removed with the 'Remove a bottle' button (wine.tt, remove.cgi).
 $config::homeStatus = 'At home';
 
+# ---- In-bond page (inbond.cgi) -----------------------------------------------------
+# Name in the status table for wine in bond
+$config::bondStatus = 'In bond';
+
+# What bringing wine out of bond costs. These are the same as the [duty] and [sizes]
+# settings in winemanager.conf (gui/), and should be changed with them.
+# UK alcohol duty on wine (still or sparkling) of 8.5% to 22% alcohol, in pounds per
+# litre of pure alcohol. Rates change each 1 February; see
+# https://www.gov.uk/guidance/alcohol-duty-rates (30.62 is the rate from 1 February 2026)
+$config::dutyRate = 30.62;
+# Strength used for every wine, in percent alcohol: the middle of 13-15%
+$config::abv = 13.5;
+# VAT in percent, charged on the price plus the duty
+$config::vat = 20;
+# Litres in each bottle size, by its name in the sizes table
+%config::sizeLitres = ('Bottle' => 0.75, 'Half' => 0.375, 'Magnum' => 1.5);
+
 # ---- Login settings (used by Auth.pm) ----------------------------------------------
 # How many days a login lasts
 $config::loginDays = 365;

@@ -1,9 +1,9 @@
 #!/usr/bin/perl
 # Statistics: quantities and values for the collection, drawn with D3 (https://d3js.org).
-# D3 is served from this folder: d3.min.js is version 7.9.0 (licence in d3.LICENSE).
 # Each chart has its own subroutine, which reads its data from the database and prints a
 # card with the chart's data and a legend or table (so the figures can be read without
-# the chart). The D3 code that draws the charts is printed once, at the end.
+# the chart). The pies are drawn by Charts.pm and charts.js, shared with the In-bond
+# page; charts.js also draws the histograms, and is loaded once, at the end.
 use strict;
 use FindBin qw( $RealBin );
 use lib $RealBin;
@@ -11,14 +11,13 @@ use CGI;
 use DBI;
 use JSON::PP;
 use config;
-
-my $D3 = 'd3.min.js';
+use Charts qw(QueryPairs TypeColour FoldSlices PrintPie Amount Money h
+              PrintChartScript);
 
 # Bottles still in stock: the collection minus what has been drunk
 my $STOCK = q{(SELECT c.*, c.bottles - COALESCE((SELECT SUM(d.bottles) FROM drunk d
                                                  WHERE d.collectionid = c.collectionid), 0) AS remaining
                FROM collection c) s};
-my $MAX_SLICES = 7;              # biggest slices shown in a pie; the rest are added up as 'Other'
 my $BAND       = 5;              # width of the price bands in the histograms (pounds)
 
 my $cgi = new CGI;
@@ -55,7 +54,7 @@ HistogramAtHome();
 HistogramElsewhere();
 print "</div>\n";
 
-PrintChartScript();
+PrintChartScript('[% v %]');
 PrintFooter();
 
 
@@ -183,13 +182,6 @@ sub HistogramElsewhere
 
 # ---- helpers for the charts ------------------------------------------------------------
 
-# Runs a query that returns (label, number) rows: returns [[label, number], ...]
-sub QueryPairs
-{
-    my ($sql, @bind) = @_;
-    my $aRows = $::dbh->selectall_arrayref($sql, undef, @bind) || [];
-    return [ map { [ ($_->[0] eq '' ? 'Unknown' : $_->[0]), ($_->[1] // 0) + 0 ] } @$aRows ];
-}
 
 # The order regions (and types) are coloured in: by number of bottles, most first. Both
 # pies use the same order, so a region has the same colour in each.
@@ -206,47 +198,11 @@ sub TypeOrder
                                               GROUP BY 1 ORDER BY n DESC, 1}) } ];
 }
 
-# Each wine type is drawn in the colour of the wine (see --w-... in wine.css). A type not
-# listed here gets one of the ordinary chart colours instead.
-sub TypeColour
-{
-    my ($type) = @_;
-    my %colour = (red => 'red', white => 'white', dessert => 'dessert', rose => 'rose', 'rosé' => 'rose',
-                  port => 'port', sparkling => 'sparkling', champagne => 'sparkling');
-    return $colour{ lc($type) =~ s/\s+//gr };
-}
 
 # 'At home' (status 1), 'In bond' (status 2), and everything else
 sub StorageSQL   { return q{CASE s.statusid WHEN 1 THEN 'At home' WHEN 2 THEN 'In bond' ELSE 'Other storage' END} }
 sub StorageOrder { return ['At home', 'In bond', 'Other storage'] }
 
-# Puts the rows in the given order and adds up everything after the first $MAX_SLICES as
-# 'Other'. Names in the order with no row get a zero (so they still show in the legend).
-# $fColour, if given, picks a fixed colour for a name (e.g. wine types); otherwise the
-# slices take the chart colours 1, 2, 3 ... in order.
-sub FoldSlices
-{
-    my ($aRows, $aOrder, $fColour) = @_;
-    my %value = map { $_->[0] => $_->[1] } @$aRows;
-    my @slices = map { { label => $_, value => ($value{$_} // 0), slot => 0 } } @$aOrder;
-    my %listed = map { $_ => 1 } @$aOrder;
-    push @slices, map { { label => $_->[0], value => $_->[1], slot => 0 } } grep { !$listed{ $_->[0] } } @$aRows;
-
-    my $slot = 0;
-    for my $s (@slices[0 .. ($#slices < $MAX_SLICES - 1 ? $#slices : $MAX_SLICES - 1)])
-    {
-        ++$slot;
-        $s->{slot} = ($fColour && $fColour->($s->{label})) || $slot;
-    }
-    if (@slices > $MAX_SLICES)
-    {
-        my @rest  = @slices[$MAX_SLICES .. $#slices];
-        my $total = 0; $total += $_->{value} for @rest;
-        @slices = (@slices[0 .. $MAX_SLICES - 1],
-                   { label => 'Other (' . scalar(@rest) . ')', value => $total, slot => 'other', parts => \@rest });
-    }
-    return \@slices;
-}
 
 sub UnpricedBottles
 {
@@ -256,38 +212,6 @@ sub UnpricedBottles
     return $n;
 }
 
-# A pie chart's card: the chart (drawn by D3) and a legend table with every figure
-sub PrintPie
-{
-    my ($id, $title, $subtitle, $aSlices, $unit, $note) = @_;
-    my $total = 0; $total += $_->{value} for @$aSlices;
-    my @data  = map { { label => $_->{label}, value => $_->{value}, slot => "$_->{slot}" } } @$aSlices;
-
-    print qq{<figure class="box chart">\n},
-          qq{  <figcaption><span class="k">}, h($subtitle), qq{</span><span class="v">}, h($title), qq{</span></figcaption>\n},
-          qq{  <div class="pie" id="$id" data-unit="$unit" data-chart="}, h(JSON::PP->new->canonical->encode(\@data)), qq{"></div>\n},
-          qq{  <table class="legend">\n};
-    for my $s (@$aSlices)
-    {
-        my $pc = $total ? sprintf('%.0f%%', 100 * $s->{value} / $total) : '-';
-        print qq{    <tr><td><i class="sw s-$s->{slot}"></i>}, h($s->{label}), qq{</td><td>}, Amount($s->{value}, $unit),
-              qq{</td><td>$pc</td></tr>\n};
-    }
-    print qq{    <tr class="total"><td>Total</td><td>}, Amount($total, $unit), qq{</td><td></td></tr>\n},
-          qq{  </table>\n};
-    my ($other) = grep { $_->{parts} } @$aSlices;      # what 'Other' is made of, largest first
-    if ($other)
-    {
-        print qq{  <details><summary>What is in &lsquo;Other&rsquo;</summary><table class="legend">\n};
-        for my $p (sort { $b->{value} <=> $a->{value} || $a->{label} cmp $b->{label} } @{ $other->{parts} })
-        {
-            print qq{    <tr><td>}, h($p->{label}), qq{</td><td>}, Amount($p->{value}, $unit), qq{</td></tr>\n};
-        }
-        print qq{  </table></details>\n};
-    }
-    print qq{  <p class="note">}, h($note), qq{</p>\n} if $note;
-    print qq{</figure>\n};
-}
 
 # A histogram's card: bottles in $BAND-pound price bands, for the wines matching $where.
 # Both histograms use the same price range and height, so they can be compared.
@@ -320,126 +244,9 @@ sub PrintHistogram
     print qq{  </table></details>\n</figure>\n};
 }
 
-sub Amount
-{
-    my ($value, $unit) = @_;
-    return Money($value) if $unit eq 'money';
-    return sprintf('%d %s', $value, $value == 1 ? ($unit eq 'wines' ? 'wine' : 'bottle') : $unit);
-}
-
-sub Money
-{
-    my $s = sprintf('%.0f', shift);
-    1 while $s =~ s/^(\d+)(\d{3})/$1,$2/;
-    return "&pound;$s";
-}
-
-# Escape anything that came from the database before it goes into HTML
-sub h
-{
-    my $s = shift // '';
-    $s =~ s/&/&amp;/g;  $s =~ s/</&lt;/g;  $s =~ s/>/&gt;/g;
-    $s =~ s/"/&quot;/g; $s =~ s/'/&#39;/g;
-    return $s;
-}
-
 
 # ---- page parts ------------------------------------------------------------------------
 
-# Draws every chart on the page with D3. Colours come from wine.css (--s1 ... --s7, --s-other).
-sub PrintChartScript
-{
-    print qq{<script src="$D3"></script>\n};
-    print <<'JS';
-<script>
-(function () {
-  if (!window.d3) {                                   // D3 could not be loaded: the tables still work
-    document.querySelectorAll('.pie, .hist').forEach(function (el) {
-      el.textContent = 'The chart could not be drawn (D3 did not load). The figures are below.';
-      el.className += ' failed';
-    });
-    return;
-  }
-  var tip = d3.select('body').append('div').attr('class', 'chart-tip').attr('role', 'tooltip');
-  function showTip(event, html) {
-    tip.html(html).style('opacity', 1)
-       .style('left', (event.pageX + 14) + 'px').style('top', (event.pageY - 12) + 'px');
-  }
-  function hideTip() { tip.style('opacity', 0); }
-  function money(v) { return '\u00a3' + d3.format(',.0f')(v); }
-  function amount(v, unit) {
-    if (unit === 'money') return money(v);
-    return v + ' ' + (v === 1 ? (unit === 'wines' ? 'wine' : 'bottle') : unit);
-  }
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
-
-  // ---- pie charts
-  d3.selectAll('.pie').each(function () {
-    var el = this, data = JSON.parse(el.dataset.chart), unit = el.dataset.unit;
-    var total = d3.sum(data, function (d) { return d.value; });
-    var size = 240, r = size / 2 - 4;
-    var svg = d3.select(el).append('svg')
-        .attr('viewBox', [-size / 2, -size / 2, size, size].join(' '))
-        .attr('role', 'img')
-        .attr('aria-label', el.parentNode.querySelector('figcaption .v').textContent + ' (figures in the table below)');
-    svg.append('circle').attr('class', 'pie-edge').attr('r', r);   // so pale slices have an edge
-    var arcs = d3.pie().sort(null).value(function (d) { return d.value; })(data.filter(function (d) { return d.value > 0; }));
-    svg.selectAll('path').data(arcs).join('path')
-        .attr('d', d3.arc().innerRadius(0).outerRadius(r))
-        .attr('class', function (d) { return 'slice s-' + d.data.slot; })
-        .on('mousemove', function (event, d) {
-          showTip(event, '<b>' + esc(d.data.label) + '</b><br>' + amount(d.data.value, unit) +
-                         ' (' + d3.format('.0%')(d.data.value / total) + ')');
-        })
-        .on('mouseleave', hideTip);
-    svg.select('.pie-edge').raise();
-  });
-
-  // ---- histograms
-  d3.selectAll('.hist').each(function () {
-    var el = this, data = JSON.parse(el.dataset.chart), band = +el.dataset.band, max = +el.dataset.max;
-    var W = 440, H = 220, m = { top: 10, right: 6, bottom: 28, left: 34 };
-    var x = d3.scaleBand().domain(data.map(function (d) { return d.from; }))
-              .range([m.left, W - m.right]).paddingInner(0).paddingOuter(0);
-    var y = d3.scaleLinear().domain([0, max || 1]).nice().range([H - m.bottom, m.top]);
-    var svg = d3.select(el).append('svg').attr('viewBox', '0 0 ' + W + ' ' + H)
-        .attr('role', 'img')
-        .attr('aria-label', el.parentNode.querySelector('figcaption .v').textContent + ': bottles by price band (table below)');
-
-    svg.append('g').attr('class', 'grid').attr('transform', 'translate(' + m.left + ',0)')
-       .call(d3.axisLeft(y).ticks(5).tickSize(-(W - m.left - m.right)).tickFormat(''))
-       .call(function (g) { g.select('.domain').remove(); });
-    svg.append('g').attr('class', 'axis').attr('transform', 'translate(' + m.left + ',0)')
-       .call(d3.axisLeft(y).ticks(5).tickSizeOuter(0))
-       .call(function (g) { g.select('.domain').remove(); });
-    svg.append('g').attr('class', 'axis').attr('transform', 'translate(0,' + (H - m.bottom) + ')')
-       .call(d3.axisBottom(d3.scaleLinear().domain([0, data.length * band]).range([m.left, W - m.right]))
-               .tickValues(d3.range(0, data.length * band + 1, band * 2))
-               .tickFormat(function (v) { return '\u00a3' + v; }).tickSizeOuter(0));
-
-    var gap = 2, rad = 4;
-    svg.append('g').selectAll('path').data(data.filter(function (d) { return d.value > 0; })).join('path')
-        .attr('class', 'bar')
-        .attr('d', function (d) {                     // rounded top corners, square at the baseline
-          var x0 = x(d.from) + gap / 2, w = Math.max(1, x.bandwidth() - gap), y0 = y(d.value), b = y(0);
-          var k = Math.min(rad, w / 2, b - y0);
-          return 'M' + x0 + ',' + b + 'V' + (y0 + k) + 'Q' + x0 + ',' + y0 + ' ' + (x0 + k) + ',' + y0 +
-                 'H' + (x0 + w - k) + 'Q' + (x0 + w) + ',' + y0 + ' ' + (x0 + w) + ',' + (y0 + k) + 'V' + b + 'Z';
-        });
-    // Hover targets: the whole height of each band, so short bars are easy to point at
-    svg.append('g').selectAll('rect').data(data).join('rect')
-        .attr('class', 'hit').attr('x', function (d) { return x(d.from); }).attr('width', x.bandwidth())
-        .attr('y', m.top).attr('height', H - m.bottom - m.top)
-        .on('mousemove', function (event, d) {
-          showTip(event, '<b>\u00a3' + d.from + '\u2013\u00a3' + (d.from + band - 0.01).toFixed(2) + '</b><br>' +
-                         amount(d.value, 'bottles'));
-        })
-        .on('mouseleave', hideTip);
-  });
-})();
-</script>
-JS
-}
 
 sub PrintHeader
 {

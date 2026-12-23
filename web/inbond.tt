@@ -1,0 +1,253 @@
+#!/usr/bin/perl
+# In bond: the wines held in bond, what they cost, and the duty and VAT
+# that bringing them out of bond would add (rates in config.pm), with
+# pie charts of them by region, location and type (Charts.pm, drawn by
+# charts.js). The table sorts by any column (sorttable.js).
+use strict;
+use FindBin qw( $RealBin );
+use lib $RealBin;
+use CGI;
+use DBI;
+use HTML;
+use config;
+use Charts qw(QueryPairs TypeColour FoldSlices PrintPie h PrintChartScript);
+
+# Bottles still in stock: the collection minus what has been drunk
+my $STOCK = q{(SELECT c.*, c.bottles - COALESCE((SELECT SUM(d.bottles)
+                                                FROM drunk d
+                                                WHERE d.collectionid =
+                                                      c.collectionid), 0)
+                          AS remaining
+               FROM collection c) s};
+# The wines in bond with bottles left (bind the status name, see BOND())
+my $BOND  = q{s.remaining > 0 AND
+              s.statusid = (SELECT st.statusid FROM status st
+                            WHERE TRIM(st.name) = ?)};
+# Names of a wine's region, location and type, for the charts
+my %NAME  = (region   => q{(SELECT TRIM(r.name) FROM region r
+                            WHERE r.regionid = s.regionid)},
+             location => q{(SELECT TRIM(l.name) FROM locations l
+                            WHERE l.locid = s.locid)},
+             type     => q{(SELECT TRIM(t.name) FROM types t
+                            WHERE t.typeid = s.typeid)});
+
+my $cgi = new CGI;
+print $cgi->header();
+$::dbh = DBI->connect($config::dbsource);
+
+PrintHeader();
+my @wines  = ReadWines();
+my %totals = Totals(@wines);
+
+print <<__EOF;
+<div class="wrap">
+<div class="top">
+    <h1>In bond</h1>
+    <a class="back" href="#" onclick="window.history.back();">Go back</a>
+</div>
+__EOF
+PrintWineTable(@wines);
+PrintTotals(%totals);
+
+print "<h2>By region</h2>\n<div class=\"charts\">\n";
+PrintBondPie('region', 'wines');
+PrintBondPie('region', 'bottles');
+print "</div>\n\n<h2>By location</h2>\n<div class=\"charts\">\n";
+PrintBondPie('location', 'wines');
+PrintBondPie('location', 'bottles');
+print "</div>\n\n<h2>By type</h2>\n<div class=\"charts\">\n";
+PrintBondPie('type', 'wines');
+PrintBondPie('type', 'bottles');
+print "</div>\n";
+
+PrintChartScript('[% v %]');
+print("<script src='sorttable.js?v=[% v %]'></script>\n");
+PrintFooter();
+
+
+# ---- the wines -------------------------------------------------------
+
+# Reads the wines in bond, in order of name and vintage: returns a list
+# of hashes (id, wine, vintage, drink, location, bottles, price, size,
+# and tax: the duty and VAT on all its bottles, or undef if its size is
+# not in %config::sizeLitres).
+sub ReadWines
+{
+    my $aRows = $::dbh->selectall_arrayref(qq{
+        SELECT s.collectionid,
+               (SELECT TRIM(w.name) FROM winenames w
+                WHERE w.winenameid = s.winenameid) AS wine,
+               s.vintage, TRIM(s.drink), $NAME{location}, s.remaining,
+               COALESCE(s.price, 0),
+               (SELECT TRIM(x.name) FROM sizes x WHERE x.sizeid = s.sizeid)
+        FROM   $STOCK
+        WHERE  $BOND
+        ORDER  BY 2, 3}, undef, $config::bondStatus) || [];
+    my @wines = ();
+
+    for my $r (@$aRows)
+    {
+        my %wine = ();
+        @wine{qw(id wine vintage drink location bottles price size)} = @$r;
+        $wine{tax} = Tax($wine{price}, $wine{size}, $wine{bottles});
+        push(@wines, \%wine);
+    }
+    return(@wines);
+}
+
+# Returns the duty and VAT, in pounds, on bringing $bottles bottles of
+# size $size, bought at $price a bottle, out of bond: the duty on the
+# alcohol in them, plus VAT on the price and duty. Returns undef if the
+# size is not in %config::sizeLitres.
+sub Tax
+{
+    my ($price, $size, $bottles) = @_;
+    my $litres = $config::sizeLitres{$size // ''};
+
+    return(undef) if(!defined($litres));
+    my $duty = $litres * ($config::abv / 100.0) * $config::dutyRate;
+    my $vat  = ($price + $duty) * ($config::vat / 100.0);
+    return(($duty + $vat) * $bottles);
+}
+
+# Adds up the wines: returns a hash of wines, bottles, price (of all the
+# bottles), tax (duty and VAT), duty and vat (the two parts of tax),
+# unpriced (bottles with no price) and unsized (bottles whose size has
+# no litres in config.pm, so no tax).
+sub Totals
+{
+    my (@wines) = @_;
+    my %t = map { $_ => 0 } qw(wines bottles price tax duty vat unpriced
+                               unsized);
+
+    for my $w (@wines)
+    {
+        $t{wines}++;
+        $t{bottles}  += $w->{bottles};
+        $t{price}    += $w->{price} * $w->{bottles};
+        $t{unpriced} += $w->{bottles} if($w->{price} <= 0);
+        if(!defined($w->{tax}))
+        {
+            $t{unsized} += $w->{bottles};
+            next;
+        }
+        my $duty = $config::sizeLitres{$w->{size}} *
+                   ($config::abv / 100.0) * $config::dutyRate *
+                   $w->{bottles};
+        $t{tax}  += $w->{tax};
+        $t{duty} += $duty;
+        $t{vat}  += $w->{tax} - $duty;
+    }
+    return(%t);
+}
+
+# Prints the table of wines in bond, with the line above it
+sub PrintWineTable
+{
+    my (@wines) = @_;
+    my $nBottles = 0;
+    $nBottles += $_->{bottles} for @wines;
+
+    print("<p class='tablekey'>", scalar(@wines), " wines, $nBottles ",
+          "bottles. Click a heading to sort by it; click a wine to see ",
+          "it.</p>\n");
+    HTML::PrintTableHeader('Wine', 'Vintage', 'Drink', 'Location',
+                           'Bottles', 'Price per 6', 'Price per 12',
+                           'Duty + VAT');
+    for my $w (@wines)
+    {
+        print("<tr><td><a href='./wine.cgi?id=$w->{id}'>", h($w->{wine}),
+              "</a></td><td>", h($w->{vintage}), "</td><td>",
+              h($w->{drink}), "</td><td>", h($w->{location}),
+              "</td><td class='num'>$w->{bottles}</td>",
+              "<td class='num'>", Pounds($w->{price} * 6), "</td>",
+              "<td class='num'>", Pounds($w->{price} * 12), "</td>",
+              "<td class='num'>", Pounds($w->{tax}), "</td></tr>\n");
+    }
+    HTML::PrintTableFooter();
+}
+
+# Prints the totals below the table, and how the tax was worked out
+sub PrintTotals
+{
+    my (%t) = @_;
+    my $notes = sprintf("Duty at &pound;%.2f a litre of alcohol, taking " .
+                        "every wine as %g%% alcohol; VAT at %g%% on the " .
+                        "price plus the duty.", $config::dutyRate,
+                        $config::abv, $config::vat);
+
+    $notes .= " $t{unpriced} bottles with no price are counted as " .
+              "&pound;0 (duty and VAT on the duty only)." if($t{unpriced});
+    $notes .= " $t{unsized} bottles of a size with no litres in " .
+              "config.pm have no duty or VAT." if($t{unsized});
+    print <<__EOF;
+<h2>Totals</h2>
+<dl class="facts totals">
+  <div class="box"><dt>Price of the $t{bottles} bottles</dt>
+    <dd>@{[Pounds($t{price})]}</dd></div>
+  <div class="box"><dt>Duty + VAT to pay</dt>
+    <dd>@{[Pounds($t{tax})]}</dd>
+    <div class="n">Duty @{[Pounds($t{duty})]}, VAT @{[Pounds($t{vat})]}</div></div>
+  <div class="box"><dt>Total with duty and VAT</dt>
+    <dd>@{[Pounds($t{price} + $t{tax})]}</dd></div>
+</dl>
+<p class="note">$notes</p>
+__EOF
+}
+
+# Returns an amount of money as "£1,234.56", or "-" if it is undef or 0
+sub Pounds
+{
+    my ($amount) = @_;
+
+    return('-') if(!defined($amount) || (abs($amount) < 0.005));
+    my $s = sprintf('%.2f', $amount);
+    1 while $s =~ s/^(\d+)(\d{3})/$1,$2/;
+    return("&pound;$s");
+}
+
+
+# ---- the charts ------------------------------------------------------
+
+# Prints a pie of the wines in bond, by $by (region, location or type),
+# counting $what (wines or bottles). The slices are in order of bottles,
+# most first, so a name has the same colour in both of its pies; types
+# are in the colours of the wines.
+sub PrintBondPie
+{
+    my ($by, $what) = @_;
+    my $count = ($what eq 'wines') ? 'COUNT(*)' : 'SUM(s.remaining)';
+    my $aRows = QueryPairs(qq{SELECT $NAME{$by}, $count FROM $STOCK
+                              WHERE $BOND GROUP BY 1},
+                           $config::bondStatus);
+    my $aOrder = [ map { $_->[0] } @{ QueryPairs(qq{
+        SELECT $NAME{$by}, SUM(s.remaining) AS n FROM $STOCK
+        WHERE $BOND GROUP BY 1 ORDER BY n DESC, 1},
+        $config::bondStatus) } ];
+
+    PrintPie("pie-$what-$by", ucfirst($what) . " by $by",
+             ($what eq 'wines') ? 'Number of different wines'
+                                : 'Number of bottles',
+             FoldSlices($aRows, $aOrder,
+                        ($by eq 'type') ? \&TypeColour : undef),
+             $what);
+}
+
+
+# ---- page parts ------------------------------------------------------
+
+sub PrintHeader
+{
+    print <<__EOF;
+    [% INCLUDE "header.tt" css='wine.css' %]
+__EOF
+}
+
+sub PrintFooter
+{
+    print <<__EOF;
+</div>
+</body>
+</html>
+__EOF
+}

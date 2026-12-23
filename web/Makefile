@@ -7,7 +7,7 @@ STYLES=$(wildcard *.css) $(wildcard *.js)
 VERSION:=$(shell stat -c %Y $(STYLES) | sort -n | tail -1)
 TPAGE=tpage --define v=$(VERSION)
 TARGETS=index.cgi listregions.cgi region.cgi everything.cgi \
-        wine.cgi price.cgi search.cgi stats.cgi
+        wine.cgi price.cgi search.cgi stats.cgi inbond.cgi
 
 all :   $(TARGETS)
 
@@ -41,6 +41,9 @@ search.cgi : search.tt $(INCLUDES) $(STYLES)
 
 wine.cgi : wine.tt $(INCLUDES) $(STYLES)
 	$(TPAGE) $< >$@
+
+inbond.cgi : inbond.tt $(INCLUDES) $(STYLES)
+	$(TPAGE) --define inbondactive='active' $< >$@
 
 stats.cgi : stats.tt $(INCLUDES) $(STYLES)
 	$(TPAGE) --define statsactive='active' $< >$@

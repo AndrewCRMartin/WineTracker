@@ -163,6 +163,19 @@ By default, exclude the wines that are all-drunk from the 'Everything' table, bu
 
 The button to show/hide wines that are all drunk is not showing up on the everything page
 
+Create the inbond.cgi page with styling to match the other pages. This should:
+1. Provide a table of wines stored in-bond including: wine name, vintage, drinking window, location, price per 6 bottles, price per 12 bottles, amount of duty + VAT to pay on the actual number of bottles. The table should be sortable by clicking on the column headers. The wine names should be clickable to go to the relevant wine page.
+2. Below the table should be the total of the price for all the bottles, the amount of duty and VAT to pay and the total value including all taxes.
+3. Provide a set of pie-charts (similar to the statistics page) as follows:
+a) Wines in bond by region
+b) Bottles in bond by region
+c) Wines in bond by location
+d) Bottles in bond by location
+e) Wines in bond by type
+f) Bottles in bond by type
+
+
+
 ----------------------------------------------------------------------
 
 Todo
@@ -175,9 +188,6 @@ claude --resume 3444249d-74e7-41c8-a495-fdf61f0fd8ca
   
 
 
-The In-bond page should:
-1. Provide a table of wines stored in-bond including: wine name, vintage, drinking window, price per 12 bottles, amount of duty + VAT to pay on 6 and on 12 bottles
-2. 
 
 
 Provide an instruction document on how to install and configure the system.

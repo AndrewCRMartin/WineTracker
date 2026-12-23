@@ -16,6 +16,33 @@ th {
     background-color: #f2f2f2;
 }
 
+/* The site's tables (in a .table-container): headings in the muted
+   colour, close-set cells, and links to wines in the text colour. These
+   come from the page's colour scheme, winetracker.css or wine.css. */
+.table-container th {
+    background: var(--muted);
+    color: var(--bg);
+    white-space: nowrap;
+}
+.table-container td {
+    padding: 2px;
+}
+.table-container td a {
+    text-decoration: none;
+    color: var(--ink);
+}
+.table-container td.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+/* In a page laid out in a .wrap (wine.css), the line above a table
+   lines up with the heading. */
+.wrap .tablekey {
+    margin-left: 0;
+    margin-right: 0;
+}
+
 /* Wines that are not at home or all drunk (see RowClasses() in
    HTML.pm). */
 tr.away td, tr.drunk td {
