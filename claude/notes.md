@@ -133,12 +133,16 @@ Change all the dates to the 2026-12-22 format then commit and push
 
 The 'Withdraw Wine' table should indicate the type of the wine using the same colour scheme used for the pie charts in the web interface. Make each column of the table sortable by clicking on the table headers.
 
+Add an 'Edit' tab. This should provide a full list of the wines in the database and then, clicking a wine will bring up a form where all fields can be modified. The full list should have an 'Exit' button at the bottom left. The edit form should have an 'Exit' button bottom left and 'Cancel' and 'Save' buttons bottom right.
 
+When the winemanager window doesn't have focus the name of the active tab is obvious (the others have a paler grey), but when the window has focus the active tab name isn't shown differently from the others. When I hover over a tab it has a paler background. Make this the case for whatever tab is active as well and change the active tab name to be in bold.
 
 ----------------------------------------------------------------------
 
 Todo
 ====
+
+When the winemanager window doesn't have focus the name of the active tab is obvious (the others have a paler grey), but when the window has focus the active tab name isn't shown differently from the others. When I hover over a tab it has a paler background. Make this the case for whatever tab is active as well and change the active tab name to be in bold.
 
 Restart with
 claude --resume 3444249d-74e7-41c8-a495-fdf61f0fd8ca
@@ -146,8 +150,13 @@ claude --resume 3444249d-74e7-41c8-a495-fdf61f0fd8ca
 
 
 
-Add an 'Edit' tab. This should provide a full list of the wines in the database and then, clicking a wine will bring up a form where all fields can be modified. The full list should have an 'Exit' button at the bottom left. The edit form should have an 'Exit' button bottom left and 'Cancel' and 'Save' buttons bottom right.
+Back to the web site:
 
+The Region tables for individual regions should only show wines that are not 'At Home' with a light grey background (or similar to fit with the colour scheme). Make these tables sortable on a column by clicking on the table headers.
+
+Style the 'Everything' table so it looks like the other tables and make it sortable on a column by clicking on the table headers.
+
+Add something useful for the In-bond page (stats)
 
 
 

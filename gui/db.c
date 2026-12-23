@@ -1,6 +1,6 @@
 /**
  * \file   db.c
- * \brief  Reading from and adding to the winetracker database.
+ * \brief  Reading from, adding to and changing the winetracker database.
  *
  * Everything here is driven by the FormSpec and Field tables in
  * forms.c. Table and column names come from those tables and are put
@@ -498,4 +498,151 @@ gboolean DbAddRow(PGconn *conn, const FormSpec *form,
 
     return(DbAddRows(conn, form, 1, &texts, newKey, &badRow, badField,
                      error));
+}
+
+/**
+ * \brief  Makes the SQL showing a field of a row as text, as it would be
+ *         typed into the form: the name from its lookup table, or its
+ *         column (shown with field->show if given).
+ * \param[in] form   The form
+ * \param[in] field  The field
+ * \return  The SQL (free it with g_free())
+ */
+static char *ShowFieldSQL(const FormSpec *form, const Field *field)
+{
+    if(field->table != NULL)
+        return(g_strdup_printf("COALESCE((SELECT TRIM(CAST(l.%s AS TEXT)) "
+                               "FROM %s l WHERE l.%s = %s.%s), '')",
+                               field->name, field->table, field->key,
+                               form->table, field->column));
+    if(field->show != NULL)
+        return(g_strdup_printf("COALESCE(%s, '')", field->show));
+    return(g_strdup_printf("COALESCE(TRIM(CAST(%s AS TEXT)), '')",
+                           field->column));
+}
+
+/**
+ * \brief  Reads a row as the text of each of a form's fields, ready to
+ *         be shown in the form and edited.
+ * \param[in]  conn   Database connection
+ * \param[in]  form   The form
+ * \param[in]  key    The row's key
+ * \param[out] error  Set to the reason if it cannot be read
+ * \return  The text of each field, in form order (free with
+ *          g_strfreev()), or NULL
+ */
+char **DbReadRow(PGconn *conn, const FormSpec *form, int key,
+                 GString *error)
+{
+    GString    *sql       = g_string_new("SELECT ");
+    char       *keyText   = g_strdup_printf("%d", key);
+    const char *params[1] = { keyText };
+    PGresult   *result    = NULL;
+    char      **texts     = NULL;
+    int         i;
+
+    for(i = 0; i < form->nFields; i++)
+    {
+        char *show = ShowFieldSQL(form, &form->fields[i]);
+
+        g_string_append_printf(sql, "%s%s", i ? ", " : "", show);
+        g_free(show);
+    }
+    g_string_append_printf(sql, " FROM %s WHERE %s = $1", form->table,
+                           form->key);
+
+    if(DbCheckConnection(conn, error))
+        result = DbRunQuery(conn, sql->str, 1, params, error);
+    if((result != NULL) && (PQntuples(result) == 1))
+    {
+        texts = g_new0(char *, form->nFields + 1);
+        for(i = 0; i < form->nFields; i++)
+            texts[i] = g_strdup(PQgetvalue(result, 0, i));
+    }
+    else if(result != NULL)
+        g_string_printf(error, "There is no %s %d.", form->noun, key);
+
+    if(result != NULL)
+        PQclear(result);
+    g_string_free(sql, TRUE);
+    g_free(keyText);
+    return(texts);
+}
+
+/**
+ * \brief  Writes new values into an existing row.
+ * \param[in]  conn     Database connection
+ * \param[in]  form     The form
+ * \param[in]  key      The row's key
+ * \param[in]  columns  Column names and values
+ * \param[out] error    Set to the reason if it fails
+ * \return  TRUE if the row was changed
+ */
+static gboolean UpdateRow(PGconn *conn, const FormSpec *form, int key,
+                          ColumnList *columns, GString *error)
+{
+    GString  *sql     = g_string_new(NULL);
+    char     *keyText = g_strdup_printf("%d", key);
+    PGresult *result  = NULL;
+    gboolean  ok      = FALSE;
+    guint     i;
+
+    /* UPDATE table SET a = $1, b = $2 ... WHERE key = $n */
+    g_string_printf(sql, "UPDATE %s SET ", form->table);
+    for(i = 0; i < columns->names->len; i++)
+        g_string_append_printf(sql, "%s%s = $%u", i ? ", " : "",
+                               (char *)g_ptr_array_index(columns->names, i),
+                               i + 1);
+    g_string_append_printf(sql, " WHERE %s = $%u", form->key, i + 1);
+    g_ptr_array_add(columns->values, keyText);    /* freed with them */
+
+    result = DbRunQuery(conn, sql->str, (int)columns->values->len,
+                      (const char * const *)columns->values->pdata, error);
+    if(result != NULL)
+    {
+        ok = !strcmp(PQcmdTuples(result), "1");
+        if(!ok)
+            g_string_printf(error, "There is no %s %d any more.",
+                            form->noun, key);
+        PQclear(result);
+    }
+    g_string_free(sql, TRUE);
+    return(ok);
+}
+
+/**
+ * \brief  Changes an existing row to the text of a form's fields, as a
+ *         single transaction: if anything fails, nothing is changed.
+ * \param[in]  conn      Database connection
+ * \param[in]  form      The form
+ * \param[in]  key       The row's key
+ * \param[in]  texts     The text of each field, in form order
+ * \param[out] badField  Index of the field at fault, or -1
+ * \param[out] error     Set to a message for the user if it failed
+ * \return  TRUE if the row was changed
+ */
+gboolean DbUpdateRow(PGconn *conn, const FormSpec *form, int key,
+                     const char * const *texts, int *badField,
+                     GString *error)
+{
+    ColumnList *columns = ColumnListNew();
+    gboolean    ok      = FALSE;
+
+    *badField = -1;
+    g_string_truncate(error, 0);
+    if(DbCheckConnection(conn, error) && DbRunCommand(conn, "BEGIN", error))
+    {
+        ok = BuildColumns(conn, form, texts, columns, badField, error) &&
+             UpdateRow(conn, form, key, columns, error) &&
+             DbRunCommand(conn, "COMMIT", error);
+        if(!ok)
+        {
+            GString *ignored = g_string_new(NULL);
+
+            DbRunCommand(conn, "ROLLBACK", ignored);
+            g_string_free(ignored, TRUE);
+        }
+    }
+    ColumnListFree(columns);
+    return(ok);
 }

@@ -4,9 +4,15 @@
  *
  * Every field is a combo box with a text box: the pull-down lists the
  * values already in the database, and anything new can be typed in.
- * Typing also offers matching values as you go. Submit adds the row
- * and leaves the form filled in; Clear empties it, and Reset puts back
- * the defaults set on the Config tab (which also fill it at the start).
+ * Typing also offers matching values as you go.
+ *
+ * A form made with FormNew() adds rows: Submit adds the row and leaves
+ * the form filled in; Clear empties it, and Reset puts back the defaults
+ * set on the Config tab (which also fill it at the start).
+ *
+ * A form made with FormEditNew() changes a row: FormEditLoad() fills it
+ * from the database, Save writes the changes back and Cancel drops
+ * them, and either way the FormDone function is called.
  */
 
 #include <string.h>
@@ -34,7 +40,11 @@ typedef struct
     const Config   *config;    /**< Settings (default values)          */
     GtkWidget     **combos;    /**< One combo box per field            */
     GtkWidget      *message;   /**< Label for messages                 */
-    GtkWidget      *submit;    /**< The Submit button                  */
+    GtkWidget      *submit;    /**< The Submit (or Save) button        */
+    GtkWidget      *heading;   /**< Says which row is being edited     */
+    int             key;       /**< Key of the row being edited        */
+    FormDone        done;      /**< Called when editing is finished    */
+    gpointer        doneData;  /**< Passed to done                     */
     gboolean        added;     /**< TRUE while the fields show the
                                     row that was just added            */
     gboolean        filling;   /**< TRUE while the program itself is
@@ -534,6 +544,84 @@ static GtkWidget *BuildButtonRow(Form *form)
 }
 
 /**
+ * \brief  Called when Save is pressed on an edit form: writes the
+ *         changes to the database, then calls the FormDone function.
+ * \param[in] button  The Save button (unused)
+ * \param[in] data    The form
+ */
+static void OnSave(GtkButton *button, gpointer data)
+{
+    Form    *form     = data;
+    char   **texts    = GetTexts(form);
+    GString *error    = g_string_new(NULL);
+    int      badField = -1;
+
+    (void)button;
+    if(DbUpdateRow(form->conn, form->spec, form->key,
+                   (const char * const *)texts, &badField, error))
+    {
+        char *what = DescribeRow(form, texts);
+        char *text = g_strdup_printf("Saved the changes to %s %d: %s.",
+                                     form->spec->noun, form->key, what);
+
+        form->done(form->doneData, form->key, text);
+        g_free(text);
+        g_free(what);
+    }
+    else
+    {
+        MessageShow(form->message, MESSAGE_ERROR, error->str);
+        if(badField >= 0)
+            gtk_widget_grab_focus(GTK_WIDGET(FieldEntry(form, badField)));
+    }
+    g_string_free(error, TRUE);
+    g_strfreev(texts);
+}
+
+/**
+ * \brief  Called when Cancel is pressed on an edit form: drops any
+ *         changes and calls the FormDone function.
+ * \param[in] button  The Cancel button (unused)
+ * \param[in] data    The form
+ */
+static void OnCancel(GtkButton *button, gpointer data)
+{
+    Form *form = data;
+
+    (void)button;
+    form->done(form->doneData, form->key, NULL);
+}
+
+/**
+ * \brief  Makes the Exit button, the message line, and the Cancel and
+ *         Save buttons of an edit form.
+ * \param[in] form  The form
+ * \return  A box holding them
+ */
+static GtkWidget *BuildEditButtonRow(Form *form)
+{
+    GtkWidget *box    = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+    GtkWidget *cancel = gtk_button_new_with_mnemonic("_Cancel");
+
+    form->message = MessageNew();
+    form->submit  = gtk_button_new_with_mnemonic("_Save");
+    gtk_style_context_add_class(gtk_widget_get_style_context(form->submit),
+                                GTK_STYLE_CLASS_SUGGESTED_ACTION);
+    g_signal_connect(form->submit, "clicked", G_CALLBACK(OnSave), form);
+    g_signal_connect(cancel, "clicked", G_CALLBACK(OnCancel), form);
+    gtk_widget_set_tooltip_text(cancel, "Go back to the list without "
+                                "saving");
+    gtk_widget_set_tooltip_text(form->submit, "Save the changes and go "
+                                "back to the list");
+
+    gtk_box_pack_start(GTK_BOX(box), ExitButtonNew(), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), form->message, TRUE, TRUE, 0);
+    gtk_box_pack_end(GTK_BOX(box), form->submit, FALSE, FALSE, 0);
+    gtk_box_pack_end(GTK_BOX(box), cancel, FALSE, FALSE, 0);
+    return(box);
+}
+
+/**
  * \brief  Makes the area holding the fields tall enough to show them
  *         all, unless that would not fit on the screen, in which case
  *         they scroll.
@@ -565,25 +653,19 @@ static void SizeFieldArea(GtkWidget *scroll, GtkWidget *grid)
 }
 
 /**
- * \brief  Builds the form for a FormSpec: a row for each field, filled
- *         in with any default values, and the message line and buttons.
- * \param[in] spec    What the form holds
- * \param[in] conn    Database connection
- * \param[in] config  Settings (default values)
+ * \brief  Builds a form: a row for each field, and the message line and
+ *         buttons.
+ * \param[in] form     The form, with spec and conn set
+ * \param[in] editing  TRUE for an edit form, FALSE for one adding rows
  * \return  A widget holding the whole form
  */
-GtkWidget *FormNew(const FormSpec *spec, PGconn *conn,
-                   const Config *config)
+static GtkWidget *FormBuild(Form *form, gboolean editing)
 {
-    Form      *form    = g_new0(Form, 1);
     GtkWidget *box     = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
     GtkWidget *scroll  = gtk_scrolled_window_new(NULL, NULL);
     GtkWidget *grid    = NULL;
 
-    form->spec   = spec;
-    form->conn   = conn;
-    form->config = config;
-    form->combos = g_new0(GtkWidget *, spec->nFields);
+    form->combos = g_new0(GtkWidget *, form->spec->nFields);
     g_object_set_data_full(G_OBJECT(box), "form", form, FormFree);
 
     /* Scroll the fields only if the window is too short for them */
@@ -594,11 +676,104 @@ GtkWidget *FormNew(const FormSpec *spec, PGconn *conn,
     gtk_widget_set_vexpand(scroll, TRUE);
 
     gtk_container_set_border_width(GTK_CONTAINER(box), 18);
+    if(editing)
+    {
+        form->heading = gtk_label_new(NULL);
+        gtk_label_set_xalign(GTK_LABEL(form->heading), 0.0);
+        gtk_label_set_ellipsize(GTK_LABEL(form->heading),
+                                PANGO_ELLIPSIZE_END);
+        gtk_box_pack_start(GTK_BOX(box), form->heading, FALSE, FALSE, 0);
+    }
     gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
-    gtk_box_pack_start(GTK_BOX(box), BuildButtonRow(form), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), editing ? BuildEditButtonRow(form) :
+                       BuildButtonRow(form), FALSE, FALSE, 0);
 
     FillAllLists(form);
-    FillFields(form, TRUE);
     SizeFieldArea(scroll, grid);
     return(box);
+}
+
+/**
+ * \brief  Builds a form for adding rows: a row for each field, filled
+ *         in with any default values, and the message line and Reset,
+ *         Clear and Submit buttons.
+ * \param[in] spec    What the form holds
+ * \param[in] conn    Database connection
+ * \param[in] config  Settings (default values)
+ * \return  A widget holding the whole form
+ */
+GtkWidget *FormNew(const FormSpec *spec, PGconn *conn,
+                   const Config *config)
+{
+    Form      *form = g_new0(Form, 1);
+    GtkWidget *box  = NULL;
+
+    form->spec   = spec;
+    form->conn   = conn;
+    form->config = config;
+    box = FormBuild(form, FALSE);
+    FillFields(form, TRUE);
+    return(box);
+}
+
+/**
+ * \brief  Builds a form for changing a row: a row for each field, and
+ *         the message line and Cancel and Save buttons. Fill it with
+ *         FormEditLoad().
+ * \param[in] spec  What the form holds
+ * \param[in] conn  Database connection
+ * \param[in] done  Called when Save has saved the changes, or Cancel is
+ *                  pressed
+ * \param[in] data  Passed to done
+ * \return  A widget holding the whole form
+ */
+GtkWidget *FormEditNew(const FormSpec *spec, PGconn *conn, FormDone done,
+                       gpointer data)
+{
+    Form *form = g_new0(Form, 1);
+
+    form->spec     = spec;
+    form->conn     = conn;
+    form->done     = done;
+    form->doneData = data;
+    return(FormBuild(form, TRUE));
+}
+
+/**
+ * \brief  Fills an edit form with a row from the database, ready to be
+ *         changed.
+ * \param[in]  widget  The form (from FormEditNew())
+ * \param[in]  key     The row's key
+ * \param[out] error   Set to the reason if it cannot be read
+ * \return  TRUE if the row was read
+ */
+gboolean FormEditLoad(GtkWidget *widget, int key, GString *error)
+{
+    Form  *form  = g_object_get_data(G_OBJECT(widget), "form");
+    char **texts = DbReadRow(form->conn, form->spec, key, error);
+    char  *what  = NULL;
+    char  *title = NULL;
+    int    i;
+
+    if(texts == NULL)
+        return(FALSE);
+
+    FillAllLists(form);                 /* names added since are known */
+    form->key     = key;
+    form->filling = TRUE;
+    for(i = 0; i < form->spec->nFields; i++)
+        gtk_entry_set_text(FieldEntry(form, i), texts[i]);
+    form->filling = FALSE;
+
+    what  = DescribeRow(form, texts);
+    title = g_markup_printf_escaped("<b>Editing %s %d:</b> %s",
+                                    form->spec->noun, key, what);
+    gtk_label_set_markup(GTK_LABEL(form->heading), title);
+    MessageShow(form->message, MESSAGE_PLAIN, "");
+    gtk_widget_grab_focus(GTK_WIDGET(FieldEntry(form, 0)));
+
+    g_free(title);
+    g_free(what);
+    g_strfreev(texts);
+    return(TRUE);
 }

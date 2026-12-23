@@ -5,14 +5,13 @@
  * The first row of the file holds the column headings, which may come
  * in any order and in any case. A heading is the label of a field on
  * the Add wine form (gWineForm in forms.c), so a new field there can
- * be imported at once, or of one of the fields only imported
- * (gExtraFields below, e.g. Date updated, which the Add wine form fills
- * in itself). A few other names are also accepted (gAliases below),
- * including Cases (12 bottles each) for Bottles and Case price (for 12
- * bottles) for Price. The buttons at the top say where the wines are
- * held, which is their status unless the file has a Status column. For
- * wine in bond the location is the merchant, so Location and Vendor
- * are each filled in from the other.
+ * be imported at once, or of one the form fills in itself (Date
+ * updated; see FullWineForm() in forms.c). A few other names are also
+ * accepted (gAliases below), including Cases (12 bottles each) for
+ * Bottles and Case price (for 12 bottles) for Price. The buttons at the
+ * top say where the wines are held, which is their status unless the
+ * file has a Status column. For wine in bond the location is the
+ * merchant, so Location and Vendor are each filled in from the other.
  *
  * When a file is chosen every wine in it is checked, and anything that
  * needs putting right is listed, with its line number. Import adds all
@@ -71,18 +70,8 @@ static const Alias gAliases[] =
     { "Updated",     "Date updated",  1.0                    },
 };
 
-/** Fields that can be imported but are not on the Add wine form. Each
-    one's column, if the form fills it in itself (see gImportForm.autos),
-    is filled in that way when the file leaves it empty. */
-static const Field gExtraFields[] =
-{
-    { "Date updated", "updated", NULL, NULL, NULL, ConvertDate, NULL, FALSE,
-      "When bought or updated: 13/5/21 (day first), 2021-05-13 or "
-      "May 2021; stored as 2021-05-13" },
-};
-
-/** The fields imported: those of the Add wine form, then gExtraFields
-    (made by BuildImportForm()). */
+/** The fields imported: those of the Add wine form, then those it
+    fills in itself (FullWineForm() in forms.c). */
 static FormSpec gImportForm;
 
 /** What a column of the file holds. */
@@ -188,40 +177,13 @@ static gboolean SameHeading(const char *a, const char *b)
 }
 
 /**
- * \brief  Makes gImportForm, once: the Add wine form's fields followed
- *         by gExtraFields, and the form's automatic columns that are not
- *         among them.
+ * \brief  Makes gImportForm, once: every field of a wine, those the
+ *         Add wine form fills in itself (e.g. Date updated) included.
  */
 static void BuildImportForm(void)
 {
-    const int   nExtra = (int)G_N_ELEMENTS(gExtraFields);
-    Field      *fields = NULL;
-    AutoColumn *autos  = NULL;
-    int         i, j, nAutos = 0;
-
-    if(gImportForm.fields != NULL)
-        return;
-    fields = g_new0(Field, gWineForm.nFields + nExtra);
-    autos  = g_new0(AutoColumn, gWineForm.nAutos + 1);
-    memcpy(fields, gWineForm.fields, gWineForm.nFields * sizeof(Field));
-    memcpy(fields + gWineForm.nFields, gExtraFields, sizeof(gExtraFields));
-
-    for(i = 0; i < gWineForm.nAutos; i++)
-    {
-        gboolean imported = FALSE;
-
-        for(j = 0; j < nExtra; j++)
-            imported |= !strcmp(gExtraFields[j].column,
-                                gWineForm.autos[i].column);
-        if(!imported)
-            autos[nAutos++] = gWineForm.autos[i];
-    }
-
-    gImportForm         = gWineForm;
-    gImportForm.fields  = fields;
-    gImportForm.nFields = gWineForm.nFields + nExtra;
-    gImportForm.autos   = autos;
-    gImportForm.nAutos  = nAutos;
+    if(gImportForm.fields == NULL)
+        gImportForm = *FullWineForm();
 }
 
 /**

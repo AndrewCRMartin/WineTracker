@@ -21,7 +21,8 @@
  *
  * To fill a column automatically when a row is added (as the date in
  * "updated" is), add it to gWineAutos with a function that makes its
- * value; see AutoToday() in convert.c.
+ * value; see AutoToday() in convert.c. To let it be imported and edited
+ * too, add a field for it to gExtraFields.
  *
  * To add a form for another table, write a Field array and a FormSpec
  * like the ones below, and give it a tab in the gPages list in main.c.
@@ -30,6 +31,7 @@
  * be plain names; what the user types is always passed as a parameter.
  */
 
+#include <string.h>
 #include "fields.h"
 
 /** Lookup field: label, collection column, table, key, required, hint */
@@ -84,6 +86,15 @@ static const AutoColumn gWineAutos[] =
     { "updated", AutoToday },   /* Date updated: the day it is added */
 };
 
+/** Fields of a wine that the Add wine form fills in itself, but that
+    can be imported or edited (see FullWineForm()). */
+static const Field gExtraFields[] =
+{
+    DIRECT("Date updated", "updated", ConvertDate, NULL,    FALSE,
+           "When bought or updated: 13/5/21 (day first), 2021-05-13 or "
+           "May 2021; stored as 2021-05-13"),
+};
+
 /** The form for adding a wine to the collection. */
 const FormSpec gWineForm =
 {
@@ -97,3 +108,44 @@ const FormSpec gWineForm =
     gWineAutos,
     G_N_ELEMENTS(gWineAutos)
 };
+
+/**
+ * \brief  Gives every field of a wine: those of the Add wine form, then
+ *         gExtraFields, which that form fills in itself. Used to import
+ *         and edit wines. Of the form's automatic columns, only those not
+ *         among gExtraFields are kept.
+ * \return  The form (made once, and kept)
+ */
+const FormSpec *FullWineForm(void)
+{
+    static FormSpec full;
+    const int       nExtra = (int)G_N_ELEMENTS(gExtraFields);
+    Field          *fields = NULL;
+    AutoColumn     *autos  = NULL;
+    int             i, j, nAutos = 0;
+
+    if(full.fields != NULL)
+        return(&full);
+    fields = g_new0(Field, gWineForm.nFields + nExtra);
+    autos  = g_new0(AutoColumn, gWineForm.nAutos + 1);
+    memcpy(fields, gWineForm.fields, gWineForm.nFields * sizeof(Field));
+    memcpy(fields + gWineForm.nFields, gExtraFields, sizeof(gExtraFields));
+
+    for(i = 0; i < gWineForm.nAutos; i++)
+    {
+        gboolean listed = FALSE;
+
+        for(j = 0; j < nExtra; j++)
+            listed |= !strcmp(gExtraFields[j].column,
+                              gWineForm.autos[i].column);
+        if(!listed)
+            autos[nAutos++] = gWineForm.autos[i];
+    }
+
+    full         = gWineForm;
+    full.fields  = fields;
+    full.nFields = gWineForm.nFields + nExtra;
+    full.autos   = autos;
+    full.nAutos  = nAutos;
+    return(&full);
+}

@@ -20,10 +20,24 @@
 #include "configtab.h"
 #include "resolve.h"
 #include "import.h"
+#include "edit.h"
 #include "config.h"
 
 /** Window title. */
 #define WINDOW_TITLE "Wine Tracker: manage the database"
+
+/** Style of the tabs: the chosen tab has the pale background a tab has
+    when the mouse is over it, and its name in bold, so it stands out
+    whether or not the window has the focus. The colour comes from the
+    theme (shaded as Adwaita shades a tab under the mouse), so it suits
+    a dark theme too. */
+#define TAB_CSS                                                         \
+    "notebook > header tab:checked {"                                   \
+    "    background-color: shade(@theme_bg_color, 0.96);"               \
+    "}"                                                                 \
+    "notebook > header tab:checked label {"                             \
+    "    font-weight: bold;"                                            \
+    "}"
 
 /** Command-line options. */
 typedef struct
@@ -91,12 +105,24 @@ static GtkWidget *ImportPage(PGconn *conn, Config *config)
     return(ImportNew(conn, config));
 }
 
+/**
+ * \brief  Builds the Edit tab (edit.c).
+ * \param[in] conn    Database connection
+ * \param[in] config  Settings (the status names)
+ * \return  The tab's contents
+ */
+static GtkWidget *EditPage(PGconn *conn, Config *config)
+{
+    return(EditNew(conn, config));
+}
+
 /** The tabs, in order. To add a task, write a PageBuilder and add it. */
 static const Page gPages[] =
 {
     { "Add wine",      AddWinePage },
     { "Withdraw Wine", WithdrawPage },
     { "Resolve",       ResolvePage },
+    { "Edit",          EditPage },
     { "Import",        ImportPage },
     { "Config",        ConfigTabNew },
 };
@@ -153,6 +179,22 @@ static void ShowError(const char *text)
 }
 
 /**
+ * \brief  Styles the tabs of every window (see TAB_CSS).
+ */
+static void StyleTabs(void)
+{
+    GtkCssProvider *css    = gtk_css_provider_new();
+    GdkScreen      *screen = gdk_screen_get_default();
+
+    gtk_css_provider_load_from_data(css, TAB_CSS, -1, NULL);
+    if(screen != NULL)
+        gtk_style_context_add_provider_for_screen(screen,
+                                    GTK_STYLE_PROVIDER(css),
+                                    GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    g_object_unref(css);
+}
+
+/**
  * \brief  Builds the main window, with a tab for each page in gPages
  *         (the tabs are hidden when there is only one).
  * \param[in] conn    Database connection
@@ -166,6 +208,7 @@ static GtkWidget *BuildWindow(PGconn *conn, Config *config)
     GtkWidget *notebook = gtk_notebook_new();
     int        i;
 
+    StyleTabs();
     gtk_window_set_title(GTK_WINDOW(window), WINDOW_TITLE);
     gtk_window_set_default_size(GTK_WINDOW(window), 900, -1);
     g_signal_connect(window, "destroy", G_CALLBACK(gtk_main_quit), NULL);

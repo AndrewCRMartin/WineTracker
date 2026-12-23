@@ -29,14 +29,15 @@
     "COALESCE(TRIM(w.name), ''), " SHOW_VINTAGE ", "                    \
     "COALESCE(TRIM(z.name), ''), s.remaining, COALESCE(s.price, 0), "   \
     "COALESCE(TRIM(l.name), ''), COALESCE(TRIM(t.name), ''), "          \
-    "COALESCE(s.vintage, 0) "                                           \
+    "COALESCE(s.vintage, 0), COALESCE(s.bottles, 0) "                   \
     "FROM " STOCK_SQL                                                   \
     "LEFT JOIN locations l ON l.locid = s.locid "                       \
     "LEFT JOIN types t ON t.typeid = s.typeid "                         \
     "LEFT JOIN region r ON r.regionid = s.regionid "                    \
     "LEFT JOIN producers p ON p.prodid = s.prodid "                     \
     "LEFT JOIN winenames w ON w.winenameid = s.winenameid "             \
-    "WHERE s.remaining > 0 AND COALESCE(TRIM(st.name), '') <> $1 "      \
+    "WHERE $2 = 'all' OR "                                              \
+    "(s.remaining > 0 AND COALESCE(TRIM(st.name), '') <> $1) "          \
     "ORDER BY 2, 3, 5, s.vintage"
 
 /**
@@ -59,23 +60,25 @@ static void StockItemFree(gpointer data)
 }
 
 /**
- * \brief  Lists the wines that have bottles left and are not at home.
+ * \brief  Lists the wines that have bottles left and are not at home,
+ *         or every wine.
  * \param[in]  conn    Database connection
  * \param[in]  config  Settings (for the status names)
+ * \param[in]  all     TRUE to list every wine in the database
  * \param[out] error   Set to the reason if they cannot be read
  * \return  StockItems (free with g_ptr_array_unref()), or NULL
  */
-GPtrArray *MoveListStock(PGconn *conn, const Config *config,
+GPtrArray *MoveListStock(PGconn *conn, const Config *config, gboolean all,
                          GString *error)
 {
-    const char *params[1] = { config->homeStatus };
+    const char *params[2] = { config->homeStatus, all ? "all" : "stock" };
     PGresult   *result    = NULL;
     GPtrArray  *items     = NULL;
     int         row;
 
     if(!DbCheckConnection(conn, error))
         return(NULL);
-    result = DbRunQuery(conn, LIST_SQL, 1, params, error);
+    result = DbRunQuery(conn, LIST_SQL, 2, params, error);
     if(result == NULL)
         return(NULL);
 
@@ -96,6 +99,7 @@ GPtrArray *MoveListStock(PGconn *conn, const Config *config,
         item->location = g_strdup(PQgetvalue(result, row, 9));
         item->type     = g_strdup(PQgetvalue(result, row, 10));
         item->year     = atoi(PQgetvalue(result, row, 11));
+        item->bought   = atoi(PQgetvalue(result, row, 12));
         item->inBond   = !g_strcmp0(item->status, config->bondStatus);
         g_ptr_array_add(items, item);
     }

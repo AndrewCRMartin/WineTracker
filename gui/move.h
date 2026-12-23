@@ -10,7 +10,7 @@
 #include <libpq-fe.h>
 #include "config.h"
 
-/** A wine with bottles left that is not at home. */
+/** A wine in the collection, as listed by MoveListStock(). */
 typedef struct
 {
     int      key;        /**< collectionid                          */
@@ -24,12 +24,13 @@ typedef struct
     int      year;       /**< Vintage as stored: 0 for NV, -2010 for
                               [2010]                                */
     char    *size;       /**< Bottle size name                      */
+    int      bought;     /**< Bottles bought                        */
     int      bottles;    /**< Bottles left (bought less drunk)      */
     double   price;      /**< Price per bottle                      */
     gboolean inBond;     /**< TRUE if held in bond                  */
 } StockItem;
 
-GPtrArray *MoveListStock(PGconn *conn, const Config *config,
+GPtrArray *MoveListStock(PGconn *conn, const Config *config, gboolean all,
                          GString *error);
 gboolean   MoveToHome(PGconn *conn, const Config *config, int key,
                       int nBottles, double *newPrice, int *newKey,

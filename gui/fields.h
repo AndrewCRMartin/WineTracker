@@ -91,8 +91,9 @@ typedef struct
     "WHEN vintage < 0 THEN '[' || CAST(-vintage AS TEXT) || ']' "       \
     "ELSE CAST(vintage AS TEXT) END"
 
-/* The form for adding a wine (forms.c) */
+/* The form for adding a wine, and every field of a wine (forms.c) */
 extern const FormSpec gWineForm;
+const FormSpec *FullWineForm(void);
 
 /* Column lists (convert.c) */
 ColumnList *ColumnListNew(void);

@@ -1,6 +1,6 @@
 /**
  * \file   db.h
- * \brief  Reading from and adding to the winetracker database.
+ * \brief  Reading from, adding to and changing the winetracker database.
  */
 
 #ifndef DB_H
@@ -23,7 +23,7 @@ gboolean   DbLockTable(PGconn *conn, const char *table, GString *error);
 char      *DbNextKey(PGconn *conn, const char *table, const char *key,
                      GString *error);
 
-/* Connecting, and adding rows from a form */
+/* Connecting, and adding, reading and changing rows of a form */
 PGconn    *DbConnect(const char *conninfo, GString *error);
 gboolean   DbCheckConnection(PGconn *conn, GString *error);
 GPtrArray *DbListValues(PGconn *conn, const FormSpec *form,
@@ -33,6 +33,11 @@ int        DbTextLength(PGconn *conn, const FormSpec *form,
 gboolean   DbAddRow(PGconn *conn, const FormSpec *form,
                     const char * const *texts, int *newKey,
                     int *badField, GString *error);
+char     **DbReadRow(PGconn *conn, const FormSpec *form, int key,
+                     GString *error);
+gboolean   DbUpdateRow(PGconn *conn, const FormSpec *form, int key,
+                       const char * const *texts, int *badField,
+                       GString *error);
 gboolean   DbAddRows(PGconn *conn, const FormSpec *form, int nRows,
                      const char * const * const *rows, int *firstKey,
                      int *badRow, int *badField, GString *error);
