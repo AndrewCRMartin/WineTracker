@@ -15,3 +15,108 @@ th, td {
 th {
     background-color: #f2f2f2;
 }
+
+/* Wines that are not at home or all drunk (see RowClasses() in
+   HTML.pm). */
+tr.away td, tr.drunk td {
+    background-color: var(--line, #e8e8e8);
+}
+
+/* Sortable headings (sorttable.js): each title is clickable, looking
+   just like a heading; the sorted one has an arrow after it. */
+th button.sort {
+    -webkit-appearance: none;
+    appearance: none;
+    background: none;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    text-align: inherit;
+    cursor: pointer;
+}
+th[aria-sort="ascending"] button.sort::after {
+    content: " \25B2";
+    font-size: 0.8em;
+}
+th[aria-sort="descending"] button.sort::after {
+    content: " \25BC";
+    font-size: 0.8em;
+}
+th button.sort:hover {
+    text-decoration: underline;
+}
+th button.sort:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+/* The line above a table saying what shading and headings do. */
+.tablekey {
+    margin: 0 0 8px 24px;
+    color: var(--muted, #666);
+}
+.rowkey {
+    display: inline-block;
+    width: 1.6em;
+    height: 1em;
+    vertical-align: -0.1em;
+    border: 1px solid var(--muted, #999);
+    background-color: var(--line, #e8e8e8);
+}
+
+/* The Hide/Show buttons for shaded rows (rowtoggle.js). */
+table.hide-away tr.away, table.hide-drunk tr.drunk {
+    display: none;
+}
+.tablekey {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    margin-right: 24px;
+}
+button.rowtoggle {
+    font: 600 0.95rem Karla, sans-serif;
+    padding: 6px 16px;
+    border-radius: 999px;
+    border: 2px solid var(--line, #ccc);
+    background: transparent;
+    color: var(--ink, #000);
+    cursor: pointer;
+}
+button.rowtoggle[hidden] {
+    display: none;
+}
+button.rowtoggle:hover {
+    border-color: var(--muted, #999);
+}
+button.rowtoggle[aria-pressed="true"] {
+    background: var(--ink, #000);
+    color: var(--bg, #fff);
+    border-color: var(--ink, #000);
+}
+button.rowtoggle:focus-visible {
+    outline: 3px solid var(--rose, #c4566e);
+    outline-offset: 2px;
+}
+
+/* A page whose table fills the rest of the window (<body
+   class="filltable">): the table scrolls within the height left below
+   whatever is above it, however that wraps, so the page itself only
+   scrolls if the window is too short to show a few rows of the table. */
+body.filltable {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+}
+body.filltable > * {
+    flex: 0 0 auto;
+}
+body.filltable > .table-container {
+    flex: 1 1 auto;
+    min-height: 3em;
+    max-height: none;
+}

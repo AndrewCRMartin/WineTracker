@@ -137,42 +137,46 @@ Add an 'Edit' tab. This should provide a full list of the wines in the database 
 
 When the winemanager window doesn't have focus the name of the active tab is obvious (the others have a paler grey), but when the window has focus the active tab name isn't shown differently from the others. When I hover over a tab it has a paler background. Make this the case for whatever tab is active as well and change the active tab name to be in bold.
 
+When the winemanager window doesn't have focus the name of the active tab is obvious (the others have a paler grey), but when the window has focus the active tab name isn't shown differently from the others. When I hover over a tab it has a paler background. Make this the case for whatever tab is active as well and change the active tab name to be in bold.
+
+Back to the web site, I have renamed scrollable.tt to everything.tt and made the 'In Bond' button and
+  navbar link to a currently non-existant inbond.cgi. The following instructions will relate to the web
+  site.
+
+The Region tables for individual regions should show wines that are not 'At Home' with a light grey background (or similar to fit with the colour scheme). Make these tables sortable on a column by clicking on the table headers.
+
+Three things: (1) The shading for not-'At Home' wines is not showing up. (2) Rather than just saying 'In bond' when hovering over a not-'At Home' wine, show the 'Location'. (3) The sortable headings should not be obvious buttons - just clickable titles.
+
+On Region tables for individual regions, add a button to Hide/Show not-'At Home' wines.
+
+When the height of the window is small, we now have a scroll bar on the browser as well as on the table. I believe this is because of the additional information line and Show/Hide button.
+
+Add the navbar to the 'Everything' table and style the page so it looks like the other tables and make it sortable on a column by clicking on the table headers.
+
+Add linkes from the wine names to the wine pages.
+
+The headings are missing the 'Wine name' heading
+
+Make the wine name the first column
+
+By default, exclude the wines that are all-drunk from the 'Everything' table, but add a button to show/hide the all-drunk wines, shading them as done on the Region tables for wines that were not-at-home.
+
+The button to show/hide wines that are all drunk is not showing up on the everything page
+
 ----------------------------------------------------------------------
 
 Todo
 ====
 
-When the winemanager window doesn't have focus the name of the active tab is obvious (the others have a paler grey), but when the window has focus the active tab name isn't shown differently from the others. When I hover over a tab it has a paler background. Make this the case for whatever tab is active as well and change the active tab name to be in bold.
-
 Restart with
 claude --resume 3444249d-74e7-41c8-a495-fdf61f0fd8ca
 
 
+  
 
 
-Back to the web site:
-
-The Region tables for individual regions should only show wines that are not 'At Home' with a light grey background (or similar to fit with the colour scheme). Make these tables sortable on a column by clicking on the table headers.
-
-Style the 'Everything' table so it looks like the other tables and make it sortable on a column by clicking on the table headers.
-
-Add something useful for the In-bond page (stats)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+The In-bond page should:
+1. Provide a table of wines stored in-bond including: wine name, vintage, drinking window, price per 12 bottles, amount of duty + VAT to pay on 6 and on 12 bottles
 
 
 

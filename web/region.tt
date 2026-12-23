@@ -27,16 +27,24 @@ my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql, ($region));
 print("<h1>$region</h1>\n");
 
 my @headings = HTML::CreateHeadings($fields);
+my $nAway = HTML::CountRows('away', $nRows, @data);
+HTML::PrintTableKey(($nAway ? "Point at a shaded wine to see where it " .
+                              "is. " : "") .
+                    "Click a heading to sort by it.",
+                    $nAway, 'away', 'wines not at home',
+                    'winetracker.hideAway');
 
 HTML::PrintTableHeader(@headings);
 HTML::PrintWineLinkRows($nRows, $nCols, @data);
 
 HTML::PrintTableFooter();
+print("<script src='sorttable.js?v=[% v %]'></script>\n");
+print("<script src='rowtoggle.js?v=[% v %]'></script>\n");
 HTML::PrintFooter();
 
 sub PrintHeader
 {
     print <<__EOF;
-    [% INCLUDE "header.tt" css='winetracker.css' %]
+    [% INCLUDE "header.tt" css='winetracker.css' bodyclass='filltable' %]
 __EOF
 }

@@ -22,17 +22,28 @@ PrintHeader();
 my $sql = HTML::ReadSQL("fulltable.sql");
 my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql);
 
+print("<h1>Everything</h1>\n");
+
 my @headings = HTML::CreateHeadings($fields);
+my $nDrunk   = HTML::CountRows('drunk', $nRows, @data);
+my $nLeft    = $nRows - $nDrunk;
+HTML::PrintTableKey("$nLeft wines with bottles left and " .
+                    ($nDrunk ? $nDrunk : "none") . " all drunk. " .
+                    "Click a heading to sort by it.",
+                    $nDrunk, 'drunk', 'wines all drunk',
+                    'winetracker.hideDrunk', 1);
 
 HTML::PrintTableHeader(@headings);
-HTML::PrintRows($nRows, $nCols, @data);
+HTML::PrintWineLinkRows($nRows, $nCols, @data);
 
 HTML::PrintTableFooter();
+print("<script src='sorttable.js?v=[% v %]'></script>\n");
+print("<script src='rowtoggle.js?v=[% v %]'></script>\n");
 HTML::PrintFooter();
 
 sub PrintHeader
 {
     print <<__EOF;
-    [% INCLUDE "header.tt" %]
+    [% INCLUDE "header.tt" css='winetracker.css' bodyclass='filltable' %]
 __EOF
 }

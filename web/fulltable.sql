@@ -1,7 +1,8 @@
 SELECT
-   r.name AS region,
-   p.name AS producer,   
+   c.collectionid AS id,
    w.name AS wine,
+   r.name AS region,
+   p.name AS producer,
    c.vintage,
    c.bracket,
    (c.bottles - COALESCE((SELECT SUM(d.bottles) FROM drunk d
@@ -16,7 +17,10 @@ SELECT
    t.name as type,
    l.name as location,
    s.name as status,
-   v.name as vendor
+   v.name as vendor,
+   CASE WHEN (c.bottles - COALESCE((SELECT SUM(d.bottles) FROM drunk d
+                        WHERE d.collectionid = c.collectionid), 0)) <= 0
+        THEN 1 ELSE 0 END AS drunk
 FROM
    collection c,
    winenames w,

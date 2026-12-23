@@ -5,19 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Wine Tracker</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Karla:wght@400;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght%409..144,500;9..144,700&family=Karla:wght%40400;600&display=swap" rel="stylesheet" />
 <!--    <link rel="stylesheet"
               href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.5/css/bootstrap.min.css"
               crossorigin="anonymous" />
     -->
-    <link href="[% css %]" rel="stylesheet" />
-    <link href="navbar.css" rel="stylesheet" />
-    <link href="statebutton.css" rel="stylesheet" />
-    <link href="pulldown.css" rel="stylesheet" />
-    <link href="table.css" rel="stylesheet" /> 
-    <link href="login.css" rel="stylesheet" />
+    <link href="[% css %]?v=[% v %]" rel="stylesheet" />
+    <link href="navbar.css?v=[% v %]" rel="stylesheet" />
+    <link href="statebutton.css?v=[% v %]" rel="stylesheet" />
+    <link href="pulldown.css?v=[% v %]" rel="stylesheet" />
+    <link href="table.css?v=[% v %]" rel="stylesheet" /> 
+    <link href="login.css?v=[% v %]" rel="stylesheet" />
     
   </head>
   
-  <body>
+  <body[% IF bodyclass %] class="[% bodyclass %]"[% END %]>
 [% INCLUDE "navbar.tt" %]    

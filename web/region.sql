@@ -7,7 +7,11 @@ SELECT
                           WHERE d.collectionid = c.collectionid), 0)) AS bottles,
    c.price,
    c.drink,
-   t.name as type
+   t.name as type,
+   COALESCE((SELECT TRIM(s.name) FROM status s
+             WHERE s.statusid = c.statusid), '') AS held,
+   COALESCE((SELECT TRIM(l.name) FROM locations l
+             WHERE l.locid = c.locid), '') AS heldat
 FROM
    collection c,
    winenames w,
