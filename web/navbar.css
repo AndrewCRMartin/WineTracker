@@ -1,8 +1,14 @@
+/* The bar is as wide as the page's column (.wrap in page.css: 920px,
+   or the window less 20px each side when that is narrower), or on a
+   wide page (<body class="wide">, the Everything page) as wide as the
+   window less 20px each side. */
 .navbar {
   padding-right: 15px;
   padding-left: 0px;
-  margin-right: 4px;
-  margin-left: 4px;
+  width: calc(100% - 40px);
+  max-width: 920px;
+  margin-right: auto;
+  margin-left: auto;
   margin-bottom: 0px;
   min-height: 50px;
   background: var(--muted);
@@ -17,6 +23,10 @@
   -webkit-box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1);
           box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1);
   overflow-y: auto;
+}
+
+body.wide .navbar {
+  max-width: none;
 }
 
 .navbar ul {

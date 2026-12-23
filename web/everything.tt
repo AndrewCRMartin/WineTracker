@@ -45,6 +45,6 @@ HTML::PrintFooter();
 sub PrintHeader
 {
     print <<__EOF;
-    [% INCLUDE "header.tt" css='winetracker.css' bodyclass='filltable' %]
+    [% INCLUDE "header.tt" css='winetracker.css' bodyclass='filltable wide' %]
 __EOF
 }
