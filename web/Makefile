@@ -14,6 +14,7 @@ all :   $(TARGETS)
 
 install	:
 	cp *.cgi $(DEST)
+	cp footer.tt $(DEST)
 	chmod +x $(DEST)/*.cgi
 	cp *.pm $(DEST)
 	cp htaccess $(DEST)/.htaccess

@@ -1,3 +1,4 @@
 winemanager
 *.o
 defaults.h
+dbconn.h

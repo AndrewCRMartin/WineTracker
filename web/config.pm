@@ -1,7 +1,11 @@
 package config;
+# Settings for the web pages. Any of them can be changed for one computer in .htconfig.pl,
+# in the folder the pages are installed in (install.sh writes it; see INSTALL.md), which
+# 'make install' never replaces. Its name starts with .ht, so the web server never sends it.
+
+# The database, and the computer it is on ('' for this one, through its local socket)
 $config::dbname = "winetracker";
 $config::dbhost = "db";
-$config::dbsource = "dbi:Pg:dbname=$dbname;host=$dbhost";
 
 # Name in the status table for wine at home. Only wine at home can be drunk, so
 # only it can be removed with the 'Remove a bottle' button (wine.tt, remove.cgi).
@@ -37,5 +41,18 @@ $config::loginLocalOnly = 1;
 # Addresses that can never log in, even inside loginNetworks. List the proxy here:
 # all visits from the internet arrive through it, so they look local.
 @config::loginBlocked = ('192.168.0.200');     # proxy.stagleys.co.uk
+
+# ---- Settings for this computer, and the database connection -----------------------
+{
+    my $local = __FILE__;
+    $local =~ s{[^/]*$}{.htconfig.pl};
+    if(-e $local)
+    {
+        do $local;
+        die "Error in $local: $@" if $@;
+    }
+}
+$config::dbsource = "dbi:Pg:dbname=$config::dbname" .
+                    (($config::dbhost // '') ne '' ? ";host=$config::dbhost" : '');
 
 1;
