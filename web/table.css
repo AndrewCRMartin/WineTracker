@@ -31,12 +31,15 @@ th {
     text-decoration: none;
     color: var(--ink);
 }
+.table-container td.nowrap {
+    white-space: nowrap;
+}
 .table-container td.num {
     text-align: right;
     font-variant-numeric: tabular-nums;
 }
 
-/* In a page laid out in a .wrap (wine.css), the line above a table
+/* In a page laid out in a .wrap (page.css), the line above a table
    lines up with the heading. */
 .wrap .tablekey {
     margin-left: 0;
@@ -142,7 +145,20 @@ body.filltable {
 body.filltable > * {
     flex: 0 0 auto;
 }
-body.filltable > .table-container {
+/* The page's column (.wrap, page.css) takes the height left below the
+   navigation bar, and the table the height left in the column. */
+body.filltable > .wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 20px;
+}
+body.filltable .wrap > * {
+    flex: 0 0 auto;
+}
+body.filltable .wrap > .table-container {
     flex: 1 1 auto;
     min-height: 3em;
     max-height: none;

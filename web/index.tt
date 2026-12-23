@@ -16,9 +16,9 @@ print <<'__EOF';
 [% INCLUDE "header.tt" css='winetracker.css' %]
     [% INCLUDE "svg.tt" %]
     <div class="wrap">
-      <header>
+      <div class="top">
         <h1>Wine Tracker</h1>
-      </header>
+      </div>
 __EOF
 
 login_button(user => $user, status => $loginState, return => 'index.cgi');

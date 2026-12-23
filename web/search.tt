@@ -22,7 +22,7 @@ my $nCols=0;
 my @data=();
 
 PrintHeader();
-print("<h1>Search</h1>\n");
+HTML::PrintPageTop("Search");
 
 my @fullVintageRange = $::dbh->selectrow_array('SELECT MIN(ABS(vintage)), MAX(ABS(vintage)) FROM collection WHERE ABS(vintage) > 0');
 my @fullPriceRange   = $::dbh->selectrow_array("SELECT MIN(price), MAX(price) FROM collection");
@@ -102,7 +102,6 @@ print <<__EOF;
         <a class="reset" href="search.cgi">Clear all filters</a>
     </div>
   </form>
-</div>
 
 <div style="padding: 1ex 0; margin: 0"></div>
 __EOF
@@ -162,8 +161,9 @@ else
     HTML::PrintTableHeader(@headings);
     HTML::PrintWineLinkRows($nRows, $nCols, @data);
     HTML::PrintTableFooter();
-    HTML::PrintFooter();
 }
+HTML::PrintPageEnd();
+HTML::PrintFooter();
 
 sub PrintHeader
 {

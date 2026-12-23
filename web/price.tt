@@ -20,18 +20,19 @@ PrintHeader();
 my $sql = HTML::ReadSQL("price.sql");
 my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql, (0.0, 1000.0));
 
-print("<h1>By Price</h1>\n");
+HTML::PrintPageTop("By Price");
 
 my @headings = HTML::CreateHeadings($fields);
 HTML::PrintTableHeader(@headings);
 HTML::PrintWineLinkRows($nRows, $nCols, @data);
 HTML::PrintTableFooter();
+HTML::PrintPageEnd();
 HTML::PrintFooter();
 
 sub PrintHeader
 {
     print <<__EOF;
-    [% INCLUDE "header.tt" css='winetracker.css' %]
+    [% INCLUDE "header.tt" css='winetracker.css' bodyclass='filltable' %]
 __EOF
 }
 

@@ -11,6 +11,7 @@
               crossorigin="anonymous" />
     -->
     <link href="[% css %]?v=[% v %]" rel="stylesheet" />
+    <link href="page.css?v=[% v %]" rel="stylesheet" />
     <link href="navbar.css?v=[% v %]" rel="stylesheet" />
     <link href="statebutton.css?v=[% v %]" rel="stylesheet" />
     <link href="pulldown.css?v=[% v %]" rel="stylesheet" />

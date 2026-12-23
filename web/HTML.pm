@@ -353,6 +353,30 @@ sub PrintTableFooter
 __EOF
 }
 
+# Starts a page's content (see page.css): the column it sits in, and the
+# heading line with $title on the left and a Go back button on the
+# right. If $wide is true the column is as wide as the window, not the
+# width of the home page. End it with PrintPageEnd().
+sub PrintPageTop
+{
+    my ($title, $wide) = @_;
+    my $class = $wide ? 'wrap wide' : 'wrap';
+
+    print <<__EOF;
+<div class="$class">
+<div class="top">
+    <h1>$title</h1>
+    <a class="back" href="#" onclick="window.history.back();">Go back</a>
+</div>
+__EOF
+}
+
+# Ends the content started by PrintPageTop()
+sub PrintPageEnd
+{
+    print("</div>\n");
+}
+
 sub PrintFooter
 {
     my $footer = `cat footer.tt`;

@@ -15,11 +15,7 @@
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *,*::before,*::after{box-sizing:inherit}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 1.05rem/1.6 Karla,system-ui,sans-serif}
-.wrap{max-width:1000px;margin:0 auto;padding:0 20px 56px}
-.top{display:flex;justify-content:space-between;align-items:center;padding:22px 0;gap:12px;flex-wrap:wrap}
 .brand{font:700 1.5rem Fraunces,Georgia,serif;color:var(--ink);text-decoration:none}
-.back{font-weight:600;color:var(--ink);text-decoration:none;padding:12px 18px;min-height:48px;display:inline-flex;align-items:center;border:2px solid var(--line);border-radius:999px}
-.back:hover{border-color:var(--ink)}
 a:focus-visible{outline:3px solid var(--rose);outline-offset:3px}
 .hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:22px;margin-top:6px}
 .stage{background:var(--red);border-radius:22px;position:relative;overflow:hidden;min-height:440px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:20px 20px 0}

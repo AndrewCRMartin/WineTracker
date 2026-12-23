@@ -188,7 +188,7 @@ sub PrintWineTable
     for my $w (@wines)
     {
         print("<tr><td><a href='./wine.cgi?id=$w->{id}'>", h($w->{wine}),
-              "</a></td><td>", h($w->{vintage}), "</td><td>",
+              "</a></td><td>", h($w->{vintage}), "</td><td class='nowrap'>",
               h($w->{drink}), "</td><td>", h($w->{location}),
               "</td><td class='num'>$w->{bottles}</td>",
               "<td class='num'>", Pounds($w->{price} * 6), "</td>",

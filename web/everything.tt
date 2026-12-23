@@ -22,7 +22,7 @@ PrintHeader();
 my $sql = HTML::ReadSQL("fulltable.sql");
 my ($nRows, $nCols, $fields, @data) = HTML::RunSQL($sql);
 
-print("<h1>Everything</h1>\n");
+HTML::PrintPageTop("Everything", 1);
 
 my @headings = HTML::CreateHeadings($fields);
 my $nDrunk   = HTML::CountRows('drunk', $nRows, @data);
@@ -39,6 +39,7 @@ HTML::PrintWineLinkRows($nRows, $nCols, @data);
 HTML::PrintTableFooter();
 print("<script src='sorttable.js?v=[% v %]'></script>\n");
 print("<script src='rowtoggle.js?v=[% v %]'></script>\n");
+HTML::PrintPageEnd();
 HTML::PrintFooter();
 
 sub PrintHeader

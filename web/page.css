@@ -1,0 +1,48 @@
+/* The layout shared by every page: the content is a column as wide as
+   the Wine Tracker (home) page's tiles, and the heading line (.top) has
+   the page title on the left, lined up with the tables and buttons
+   below it, and any Go back button on the right. The Everything page's
+   column (.wrap.wide) is as wide as the window. */
+/* Room for a scroll bar is kept on every page, so that the column does
+   not move sideways between pages that scroll and pages that do not. */
+html {
+    scrollbar-gutter: stable;
+}
+.wrap {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 0 20px 56px;
+}
+.wrap.wide {
+    max-width: none;
+}
+.top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    min-height: 92px;           /* the same with or without Go back */
+    padding: 22px 0;
+}
+.top h1 {
+    font: 700 clamp(1.5rem, 5vw, 2.2rem)/1.1 Fraunces, Georgia, serif;
+    letter-spacing: -.02em;
+    margin: 0;
+    padding: 0;
+}
+.back {
+    font-weight: 600;
+    color: var(--ink);
+    text-decoration: none;
+    padding: 0 18px;
+    height: 48px;               /* the same on every page */
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    border: 2px solid var(--line);
+    border-radius: 999px;
+}
+.back:hover {
+    border-color: var(--ink);
+}
