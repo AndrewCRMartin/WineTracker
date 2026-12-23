@@ -177,7 +177,7 @@ claude --resume 3444249d-74e7-41c8-a495-fdf61f0fd8ca
 
 The In-bond page should:
 1. Provide a table of wines stored in-bond including: wine name, vintage, drinking window, price per 12 bottles, amount of duty + VAT to pay on 6 and on 12 bottles
-
+2. 
 
 
 Provide an instruction document on how to install and configure the system.
