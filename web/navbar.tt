@@ -4,9 +4,9 @@
     <li class="navfont navhead"><a href='./index.cgi'>Wine Tracker</a></li>
     <li class="navfont [% searchactive %]"><a href='./search.cgi'>Search</a></li>
     <li class="navfont [% regionsactive %]"><a href='./listregions.cgi'>Region</a></li>
-    <li class="navfont [% inbondactive %]"><a href='./scrollable.cgi'>In-bond</a></li>
+    <li class="navfont [% inbondactive %]"><a href='./inbond.cgi'>In-bond</a></li>
     <li class="navfont [% statsactive %]"><a href='./stats.cgi'>Statistics</a></li>
-    <li class="navfont [% allactive %]"><a href='./scrollable.cgi'>Everything</a></li>
+    <li class="navfont [% allactive %]"><a href='./everything.cgi'>Everything</a></li>
   </ul>
 </div>
 

@@ -41,7 +41,7 @@ print <<'__EOF';
         </button>
         
         <button class="tile t-size"
-                onclick="window.location.href='./scrollable.cgi'">
+                onclick="window.location.href='./inbond.cgi'">
           <span class="t">In bond</span>
           <span class="v">Tax to pay</span>
           <svg class="bot" aria-hidden="true"><use href="#vt"/></svg>
