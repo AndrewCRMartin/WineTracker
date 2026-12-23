@@ -184,7 +184,8 @@ psql -d winetracker -f db/create.sql
 
 * creates the tables;
 * fills in the fixed values: status *At home*, *In bond* and *Tax paid*; sizes *Bottle*,
-  *Half* and *Magnum*;
+  *Half* and *Magnum* with their litres; and the duty rate, strength and VAT
+  ([section 4](#4-settings));
 * lets everyone read the tables;
 * lets the role `apache` record bottles drunk (the *Remove a bottle* button).
 
@@ -367,10 +368,6 @@ in `.htconfig.pl` overrides `config.pm`. `install.sh` writes it from your answer
 | `$config::dbhost` | `db` | The computer it is on; `''` for this one, through PostgreSQL's local socket |
 | `$config::homeStatus` | `At home` | The status of wine at home; only it can be drunk (removed) |
 | `$config::bondStatus` | `In bond` | The status of wine in bond (the In-bond page) |
-| `$config::dutyRate` | `30.62` | UK duty on wine, in pounds per litre of pure alcohol. It changes each 1 February: see <https://www.gov.uk/guidance/alcohol-duty-rates> |
-| `$config::abv` | see `config.pm` | The strength assumed for every wine, in percent alcohol |
-| `$config::vat` | `20` | VAT in percent, charged on the price plus the duty |
-| `%config::sizeLitres` | Bottle 0.75, Half 0.375, Magnum 1.5 | Litres in each bottle size, by its name in the `sizes` table |
 | `$config::loginDays` | `365` | How many days a login lasts |
 | `$config::loginLocalOnly` | `1` | `1`: logins only work from `loginNetworks`. `0`: from anywhere |
 | `@config::loginNetworks` | `('192.168.0.0/24')` | Networks logins work from, as address/prefix length |
@@ -383,20 +380,31 @@ in it stops every page, with the reason in the web server's error log.
 
 | Section | Holds |
 |---|---|
-| `[duty]` | `rate`, `abv` and `vat`: what moving wine out of bond costs (the Withdraw Wine tab) |
-| `[sizes]` | Litres in each bottle size |
 | `[status]` | The names of the statuses for wine at home, in bond and in duty-paid storage |
 | `[Add wine]` | Values filled in on the Add wine form when it starts, set on the Config tab |
 
 Any setting missing from the file takes the value built into the program, which is
 `gui/winemanager.conf`. A different file can be given with `winemanager -c FILE`.
 
-**Duty rates are in two places:**
+### Duty, strength, VAT and bottle sizes: in the database
 
-* `[duty]` in `winemanager.conf`, used when moving wine home;
-* the duty settings in `config.pm` or `.htconfig.pl`, used by the In-bond page.
+What bringing wine out of bond costs is kept in the database, so winemanager (the
+Withdraw Wine tab) and the web site (the In-bond page) always use the same values.
+Change them on winemanager's **Config** tab and press **Save**: both use the new values
+straight away.
 
-Change both when the duty rate changes, so the two agree.
+| Setting | Kept in | Starts as | Meaning |
+|---|---|---|---|
+| Duty rate | `settings` table, `duty_rate` | `30.62` | UK duty on wine (8.5% to 22% alcohol), in pounds per litre of pure alcohol. It changes each 1 February: see <https://www.gov.uk/guidance/alcohol-duty-rates> |
+| Average strength | `settings` table, `abv` | `14` | The strength assumed for every wine, in percent alcohol |
+| VAT | `settings` table, `vat` | `20` | VAT in percent, charged on the price plus the duty |
+| Bottle sizes | `sizes` table, `litres` column | Bottle 0.75, Half 0.375, Magnum 1.5 | Litres in each bottle size |
+
+They can also be changed with SQL, e.g.
+`psql -d winetracker -c "UPDATE settings SET value = '31.20' WHERE name = 'duty_rate'"`.
+Older versions kept them in `config.pm` and in `[duty]` and `[sizes]` in
+`winemanager.conf`; those are no longer read (and winemanager drops them from the file
+when it next saves).
 
 ---
 
@@ -455,6 +463,8 @@ A new installation has no wines. Add them with winemanager:
     listed by line number.
 * **Edit** tab: change any wine.
 * **Withdraw Wine** tab: move wine home from bond or storage, adding duty and VAT.
+* **Config** tab: the duty rate, strength, VAT and bottle sizes (shared with the web
+  site), the status names, and the Add wine defaults.
 * **Resolve** tab: take bottles removed on the web site (recorded as drunk) off the
   collection.
 
@@ -486,8 +496,15 @@ make -C gui DBCONN="dbname=winetracker" && make -C gui install DBCONN="dbname=wi
 or `.htsecret`. Each page links to its styles and scripts with a version stamp (`?v=...`),
 so browsers fetch the new ones rather than using copies they have kept.
 
-If an update changes the tables, its notes will say what to run on the database.
-`db/create.sql` is only for a new, empty database.
+If an update changes the tables, `install.sh` brings them up to date by running
+`db/update.sql`, keeping every wine. By hand (as the database's owner):
+
+```sh
+psql -d winetracker -f db/update.sql          # add -h HOST for another computer
+```
+
+It can be run more than once: anything already done is left alone. `db/create.sql` is
+only for a new, empty database.
 
 ---
 

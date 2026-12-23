@@ -22,6 +22,7 @@
 #include "import.h"
 #include "edit.h"
 #include "config.h"
+#include "settings.h"
 
 /** Window title. */
 #define WINDOW_TITLE "Wine Tracker: manage the database"
@@ -244,11 +245,14 @@ int main(int argc, char **argv)
         return(1);
 
     if(((config = ConfigLoad(options.config, error)) == NULL) ||
-       ((conn = DbConnect(options.conninfo, error)) == NULL))
+       ((conn = DbConnect(options.conninfo, error)) == NULL) ||
+       !SettingsLoad(conn, config, error))
     {
         g_printerr("%s\n", error->str);
         ShowError(error->str);
         ConfigFree(config);
+        if(conn != NULL)
+            PQfinish(conn);
         return(1);
     }
 

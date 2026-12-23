@@ -1,6 +1,8 @@
 #!/usr/bin/perl
 # In bond: the wines held in bond, what they cost, and the duty and VAT
-# that bringing them out of bond would add (rates in config.pm), with
+# that bringing them out of bond would add (the rates are in the
+# database's settings table and the litres in its sizes table, set on
+# winemanager's Config tab), with
 # pie charts of them by region, location and type (Charts.pm, drawn by
 # charts.js). The table sorts by any column (sorttable.js).
 use strict;
@@ -36,6 +38,7 @@ print $cgi->header();
 $::dbh = DBI->connect($config::dbsource);
 
 PrintHeader();
+my %RATE   = ReadRates();
 my @wines  = ReadWines();
 my %totals = Totals(@wines);
 
@@ -67,19 +70,40 @@ PrintFooter();
 
 # ---- the wines -------------------------------------------------------
 
+# Reads the duty rate, strength and VAT from the database's settings
+# table: returns a hash of duty_rate, abv and vat, or an empty one if
+# they cannot all be read (a database not yet brought up to date by
+# db/update.sql has no settings table).
+sub ReadRates
+{
+    local $::dbh->{PrintError} = 0;               # no table: just say so
+    my $aRows = $::dbh->selectall_arrayref(q{SELECT TRIM(name), TRIM(value)
+                                             FROM settings}) || [];
+    my %rate  = map { $_->[0] => $_->[1] } @$aRows;
+
+    for my $name (qw(duty_rate abv vat))
+    {
+        return() if(($rate{$name} // '') !~ /^\d+(\.\d+)?$/);
+    }
+    return(%rate);
+}
+
 # Reads the wines in bond, in order of name and vintage: returns a list
 # of hashes (id, wine, vintage, drink, location, bottles, price, size,
-# and tax: the duty and VAT on all its bottles, or undef if its size is
-# not in %config::sizeLitres).
+# litres (in a bottle), and tax: the duty and VAT on all its bottles,
+# or undef if it cannot be worked out).
 sub ReadWines
 {
-    my $aRows = $::dbh->selectall_arrayref(qq{
+    my $litres = %RATE ? q{(SELECT x.litres FROM sizes x
+                            WHERE x.sizeid = s.sizeid)} : 'NULL';
+    my $aRows  = $::dbh->selectall_arrayref(qq{
         SELECT s.collectionid,
                (SELECT TRIM(w.name) FROM winenames w
                 WHERE w.winenameid = s.winenameid) AS wine,
                s.vintage, TRIM(s.drink), $NAME{location}, s.remaining,
                COALESCE(s.price, 0),
-               (SELECT TRIM(x.name) FROM sizes x WHERE x.sizeid = s.sizeid)
+               (SELECT TRIM(x.name) FROM sizes x WHERE x.sizeid = s.sizeid),
+               $litres
         FROM   $STOCK
         WHERE  $BOND
         ORDER  BY 2, 3}, undef, $config::bondStatus) || [];
@@ -88,32 +112,41 @@ sub ReadWines
     for my $r (@$aRows)
     {
         my %wine = ();
-        @wine{qw(id wine vintage drink location bottles price size)} = @$r;
-        $wine{tax} = Tax($wine{price}, $wine{size}, $wine{bottles});
+        @wine{qw(id wine vintage drink location bottles price size
+                 litres)} = @$r;
+        $wine{tax} = Tax($wine{price}, $wine{litres}, $wine{bottles});
         push(@wines, \%wine);
     }
     return(@wines);
 }
 
+# Returns the duty, in pounds, on $bottles bottles of $litres litres
+# each, or undef if it cannot be worked out (no rates, or no litres)
+sub Duty
+{
+    my ($litres, $bottles) = @_;
+
+    return(undef) if(!%RATE || !defined($litres) || ($litres <= 0));
+    return($litres * ($RATE{abv} / 100.0) * $RATE{duty_rate} * $bottles);
+}
+
 # Returns the duty and VAT, in pounds, on bringing $bottles bottles of
-# size $size, bought at $price a bottle, out of bond: the duty on the
-# alcohol in them, plus VAT on the price and duty. Returns undef if the
-# size is not in %config::sizeLitres.
+# $litres litres, bought at $price a bottle, out of bond: the duty on the
+# alcohol in them, plus VAT on the price and duty. Returns undef if it
+# cannot be worked out.
 sub Tax
 {
-    my ($price, $size, $bottles) = @_;
-    my $litres = $config::sizeLitres{$size // ''};
+    my ($price, $litres, $bottles) = @_;
+    my $duty = Duty($litres, $bottles);
 
-    return(undef) if(!defined($litres));
-    my $duty = $litres * ($config::abv / 100.0) * $config::dutyRate;
-    my $vat  = ($price + $duty) * ($config::vat / 100.0);
-    return(($duty + $vat) * $bottles);
+    return(undef) if(!defined($duty));
+    return($duty + ($price * $bottles + $duty) * ($RATE{vat} / 100.0));
 }
 
 # Adds up the wines: returns a hash of wines, bottles, price (of all the
 # bottles), tax (duty and VAT), duty and vat (the two parts of tax),
 # unpriced (bottles with no price) and unsized (bottles whose size has
-# no litres in config.pm, so no tax).
+# no litres, so no tax).
 sub Totals
 {
     my (@wines) = @_;
@@ -131,9 +164,7 @@ sub Totals
             $t{unsized} += $w->{bottles};
             next;
         }
-        my $duty = $config::sizeLitres{$w->{size}} *
-                   ($config::abv / 100.0) * $config::dutyRate *
-                   $w->{bottles};
+        my $duty = Duty($w->{litres}, $w->{bottles});
         $t{tax}  += $w->{tax};
         $t{duty} += $duty;
         $t{vat}  += $w->{tax} - $duty;
@@ -171,15 +202,20 @@ sub PrintWineTable
 sub PrintTotals
 {
     my (%t) = @_;
-    my $notes = sprintf("Duty at &pound;%.2f a litre of alcohol, taking " .
-                        "every wine as %g%% alcohol; VAT at %g%% on the " .
-                        "price plus the duty.", $config::dutyRate,
-                        $config::abv, $config::vat);
+    my $notes = %RATE ?
+        sprintf("Duty at &pound;%.2f a litre of alcohol, taking every " .
+                "wine as %g%% alcohol; VAT at %g%% on the price plus the " .
+                "duty. These are set on winemanager's Config tab.",
+                $RATE{duty_rate}, $RATE{abv}, $RATE{vat}) :
+        "<strong>The duty and VAT cannot be worked out:</strong> the " .
+        "database has no duty settings yet. Bring it up to date with " .
+        "db/update.sql (see INSTALL.md, Updating).";
 
     $notes .= " $t{unpriced} bottles with no price are counted as " .
               "&pound;0 (duty and VAT on the duty only)." if($t{unpriced});
-    $notes .= " $t{unsized} bottles of a size with no litres in " .
-              "config.pm have no duty or VAT." if($t{unsized});
+    $notes .= " $t{unsized} bottles of a size with no litres (set them " .
+              "on winemanager's Config tab) have no duty or VAT."
+              if($t{unsized} && %RATE);
     print <<__EOF;
 <h2>Totals</h2>
 <dl class="facts totals">

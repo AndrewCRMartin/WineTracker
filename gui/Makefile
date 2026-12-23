@@ -6,7 +6,8 @@
 PROG    = winemanager
 OBJS    = main.o form.o db.o convert.o forms.o message.o config.o \
           move.o withdraw.o configtab.o \
-          drunk.o resolve.o csv.o import.o typecolour.o winelist.o edit.o
+          drunk.o resolve.o csv.o import.o typecolour.o winelist.o edit.o \
+          settings.o
 PKGS    = gtk+-3.0 libpq
 CC      = gcc
 CFLAGS  = -O2 -g -Wall -Wextra $(shell pkg-config --cflags $(PKGS))
@@ -14,7 +15,7 @@ LIBS    = $(shell pkg-config --libs $(PKGS)) -lm
 CONFDIR = $(HOME)/.config
 HEADERS = fields.h db.h form.h message.h config.h move.h withdraw.h \
           configtab.h drunk.h resolve.h csv.h import.h typecolour.h \
-          winelist.h edit.h dbconn.h
+          winelist.h edit.h dbconn.h settings.h
 # The database used when none is given with -d or WINETRACKER_DB. For a
 # database on this computer: make DBCONN="dbname=winetracker"
 DBCONN  = dbname=winetracker host=db
@@ -33,6 +34,8 @@ $(PROG) : $(OBJS)
 dbconn.h : FORCE
 	@echo '/** \file dbconn.h Made by the Makefile from DBCONN: do not edit */' \
 	  > $@.new
+	@echo '/** Database used when none is given with -d or WINETRACKER_DB */' \
+	  >> $@.new
 	@echo '#define DB_DEFAULT_CONNINFO "$(DBCONN)"' >> $@.new
 	@if cmp -s $@.new $@; then rm $@.new; else mv $@.new $@; fi
 

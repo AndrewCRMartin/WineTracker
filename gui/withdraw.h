@@ -11,6 +11,6 @@
 #include <libpq-fe.h>
 #include "config.h"
 
-GtkWidget *WithdrawNew(PGconn *conn, const Config *config);
+GtkWidget *WithdrawNew(PGconn *conn, Config *config);
 
 #endif

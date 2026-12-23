@@ -1,7 +1,8 @@
 /**
  * \file   config.h
- * \brief  Settings from winemanager.conf: duty and VAT rates, bottle
- *         sizes, status names and default values.
+ * \brief  The settings: status names and default values from
+ *         winemanager.conf, and the duty, strength, VAT and bottle
+ *         litres from the database (see settings.c).
  */
 
 #ifndef CONFIG_H
@@ -15,6 +16,8 @@ typedef struct
     double      dutyRate;    /**< Duty, pounds per litre of alcohol    */
     double      abv;         /**< Strength assumed, percent alcohol    */
     double      vat;         /**< VAT, percent                         */
+    GHashTable *litres;      /**< Litres (double *) in each bottle
+                                  size, by size name                   */
     GKeyFile   *file;        /**< The settings file, or NULL           */
     GKeyFile   *defaults;    /**< The built-in settings                */
     char       *homeStatus;  /**< Status name for wine at home         */
@@ -29,8 +32,7 @@ Config  *ConfigLoad(const char *path, GString *error);
 void     ConfigFree(Config *config);
 gboolean ConfigRefresh(Config *config, GString *error);
 double   ConfigSizeLitres(const Config *config, const char *size);
-void     ConfigSetNumber(Config *config, const char *group,
-                         const char *key, double value);
+void     ConfigSetLitres(Config *config, const char *size, double litres);
 void     ConfigSetText(Config *config, const char *group, const char *key,
                        const char *text);
 gboolean ConfigSave(Config *config, GString *error);

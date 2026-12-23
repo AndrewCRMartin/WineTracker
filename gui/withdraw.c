@@ -14,12 +14,14 @@
 #include "move.h"
 #include "message.h"
 #include "winelist.h"
+#include "settings.h"
 
 /** Everything the tab needs to remember. */
 typedef struct
 {
     PGconn       *conn;     /**< Database connection                  */
-    const Config *config;   /**< Settings (rates, status names)       */
+    Config       *config;   /**< Settings (rates, reloaded when shown,
+                                 and status names)                   */
     WineList     *list;     /**< The wines                            */
     GtkWidget    *spin;     /**< Number of bottles to move            */
     GtkWidget    *preview;  /**< What the price will be               */
@@ -131,14 +133,20 @@ static void OnSelectionChanged(GtkTreeSelection *selection, gpointer data)
 
 /**
  * \brief  Reloads the list whenever the tab is shown, so wines added on
- *         the other tab appear.
+ *         the other tab appear, and the duty, strength, VAT and litres,
+ *         which may have been changed (e.g. by winemanager elsewhere).
  * \param[in] widget  The tab (unused)
  * \param[in] data    The tab's data
  */
 static void OnShown(GtkWidget *widget, gpointer data)
 {
+    Withdraw *w     = data;
+    GString  *error = g_string_new(NULL);
+
     (void)widget;
-    FillStore(data);
+    if(FillStore(w) && !SettingsLoad(w->conn, w->config, error))
+        MessageShow(w->message, MESSAGE_ERROR, error->str);
+    g_string_free(error, TRUE);
 }
 
 /**
@@ -222,10 +230,11 @@ static GtkWidget *BuildDetails(Withdraw *w)
 /**
  * \brief  Builds the Withdraw Wine tab.
  * \param[in] conn    Database connection
- * \param[in] config  Settings (rates and status names)
+ * \param[in] config  Settings (status names, and rates reloaded from
+ *                    the database when the tab is shown)
  * \return  A widget holding the whole tab
  */
-GtkWidget *WithdrawNew(PGconn *conn, const Config *config)
+GtkWidget *WithdrawNew(PGconn *conn, Config *config)
 {
     Withdraw  *w    = g_new0(Withdraw, 1);
     GtkWidget *box  = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);

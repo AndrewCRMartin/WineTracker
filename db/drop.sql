@@ -1,4 +1,5 @@
 drop table drunk;
+drop table settings;
 drop table collection;
 drop table sizes;
 drop table locations;

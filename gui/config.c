@@ -1,7 +1,8 @@
 /**
  * \file   config.c
- * \brief  Settings from winemanager.conf: duty and VAT rates, bottle
- *         sizes and status names.
+ * \brief  The settings: status names and default values from
+ *         winemanager.conf, and the duty, strength, VAT and bottle
+ *         litres, which are kept in the database (see settings.c).
  *
  * The built-in settings are winemanager.conf itself, turned into a C
  * string (defaults.h) by the Makefile, so there is only one copy of
@@ -16,13 +17,9 @@
 /** Name of the settings file in the user's configuration folder. */
 #define CONFIG_FILE_NAME "winemanager.conf"
 
-/** Comment written above the duty rate when it is saved; %s is the
-    date it was saved. */
-#define RATE_COMMENT                                                    \
-    " UK alcohol duty on wine (still or sparkling) of 8.5%% to 22%%\n"    \
-    " alcohol, in pounds per litre of pure alcohol. Rates change each\n" \
-    " 1 February; see https://www.gov.uk/guidance/alcohol-duty-rates\n"  \
-    " Last set with winemanager on %s."
+/** Groups that older settings files have, whose settings are now kept
+    in the database: saving the file drops them. */
+static const char *gOldGroups[] = { "duty", "sizes" };
 
 /**
  * \brief  Reads a setting, from the settings file if it has it, or
@@ -44,41 +41,6 @@ static char *ConfigValue(const Config *config, const char *group,
     if(value != NULL)
         g_strstrip(value);
     return(value);
-}
-
-/**
- * \brief  Reads a setting that is a number and checks its range.
- * \param[in]  config  The settings
- * \param[in]  group   Group, e.g. "duty"
- * \param[in]  key     Key, e.g. "rate"
- * \param[in]  lowest  Smallest value allowed
- * \param[in]  highest Largest value allowed
- * \param[out] number  The value
- * \param[out] error   Set to the reason if it is missing or wrong
- * \return  TRUE if the value is a number in range
- */
-static gboolean ConfigNumber(const Config *config, const char *group,
-                             const char *key, double lowest,
-                             double highest, double *number,
-                             GString *error)
-{
-    char *value = ConfigValue(config, group, key);
-    char *end   = NULL;
-
-    if(value != NULL)
-        *number = g_ascii_strtod(value, &end);
-
-    if((value == NULL) || (*value == '\0') || (*end != '\0') ||
-       (*number < lowest) || (*number > highest))
-    {
-        g_string_printf(error, "Setting %s in [%s] of %s must be a number "
-                        "from %g to %g.", key, group, config->source,
-                        lowest, highest);
-        g_free(value);
-        return(FALSE);
-    }
-    g_free(value);
-    return(TRUE);
 }
 
 /**
@@ -121,25 +83,14 @@ static gboolean ConfigOpenFile(Config *config, const char *path,
 }
 
 /**
- * \brief  Reads the duty, VAT and status settings into the Config's
- *         fields, after loading or after a setting has been changed.
+ * \brief  Reads the status settings into the Config's fields, after
+ *         loading or after a setting has been changed.
  * \param[in,out] config  The settings
  * \param[out]    error   Set to the reason if a setting is wrong
  * \return  TRUE if every setting is valid
  */
 gboolean ConfigRefresh(Config *config, GString *error)
 {
-    double unused = 0.0;
-
-    if(!ConfigNumber(config, "duty", "rate", 0.0, 1000.0,
-                     &config->dutyRate, error) ||
-       !ConfigNumber(config, "duty", "abv", 0.0, 100.0, &config->abv,
-                     error) ||
-       !ConfigNumber(config, "duty", "vat", 0.0, 100.0, &config->vat,
-                     error) ||
-       !ConfigNumber(config, "sizes", "Bottle", 0.0, 100.0, &unused, error))
-        return(FALSE);
-
     g_free(config->homeStatus);
     g_free(config->bondStatus);
     g_free(config->paidStatus);
@@ -158,7 +109,9 @@ gboolean ConfigRefresh(Config *config, GString *error)
 }
 
 /**
- * \brief  Loads the settings.
+ * \brief  Loads the settings from the file. The duty, strength, VAT
+ *         and bottle litres are read from the database afterwards, by
+ *         SettingsLoad().
  * \param[in]  path   Settings file named with -c, or NULL for
  *                    ~/.config/winemanager.conf (if it exists)
  * \param[out] error  Set to the reason if they cannot be loaded
@@ -167,6 +120,9 @@ gboolean ConfigRefresh(Config *config, GString *error)
 Config *ConfigLoad(const char *path, GString *error)
 {
     Config *config = g_new0(Config, 1);
+
+    config->litres = g_hash_table_new_full(g_str_hash, g_str_equal,
+                                           g_free, g_free);
 
     config->defaults = g_key_file_new();
     g_key_file_load_from_data(config->defaults, CONFIG_DEFAULTS, -1,
@@ -183,22 +139,28 @@ Config *ConfigLoad(const char *path, GString *error)
  * \brief  Finds the litres in a bottle size.
  * \param[in] config  The settings
  * \param[in] size    Size name, e.g. "Magnum"
- * \return  The litres, or 0 if the size is not set (or not valid)
+ * \return  The litres, or 0 if the size is not known (or has none)
  */
 double ConfigSizeLitres(const Config *config, const char *size)
 {
-    char  *value  = ConfigValue(config, "sizes", size);
-    char  *end    = NULL;
-    double litres = 0.0;
+    const double *litres = (size != NULL) ?
+                           g_hash_table_lookup(config->litres, size) : NULL;
 
-    if(value != NULL)
-        litres = g_ascii_strtod(value, &end);
-    if((value == NULL) || (end == value) || (*end != '\0') ||
-       (litres < 0.0) || (litres > 100.0))
-        litres = 0.0;
+    return((litres != NULL) ? *litres : 0.0);
+}
 
-    g_free(value);
-    return(litres);
+/**
+ * \brief  Sets the litres in a bottle size. SettingsSave() keeps it.
+ * \param[in,out] config  The settings
+ * \param[in]     size    Size name, e.g. "Magnum"
+ * \param[in]     litres  Its litres (0 if not known)
+ */
+void ConfigSetLitres(Config *config, const char *size, double litres)
+{
+    double *value = g_new(double, 1);
+
+    *value = litres;
+    g_hash_table_insert(config->litres, g_strdup(size), value);
 }
 
 /**
@@ -215,24 +177,6 @@ static void ConfigEnsureFile(Config *config)
     config->file = g_key_file_new();
     g_key_file_load_from_data(config->file, CONFIG_DEFAULTS, -1,
                               G_KEY_FILE_KEEP_COMMENTS, NULL);
-}
-
-/**
- * \brief  Changes a number setting. Call ConfigRefresh() afterwards,
- *         and ConfigSave() to keep it.
- * \param[in,out] config  The settings
- * \param[in]     group   Group, e.g. "duty"
- * \param[in]     key     Key, e.g. "rate"
- * \param[in]     value   The new value
- */
-void ConfigSetNumber(Config *config, const char *group, const char *key,
-                     double value)
-{
-    char text[G_ASCII_DTOSTR_BUF_SIZE];
-
-    /* Up to 6 significant figures, so 30.62 is written as 30.62 */
-    g_ascii_formatd(text, sizeof(text), "%.6g", value);
-    ConfigSetText(config, group, key, text);
 }
 
 /**
@@ -306,23 +250,22 @@ void ConfigSetDefault(Config *config, const char *form, const char *label,
 
 /**
  * \brief  Writes the settings to the settings file (savePath),
- *         creating it and its folder if need be. The comment above the
- *         duty rate records the date.
+ *         creating it and its folder if need be. Groups whose settings
+ *         are now in the database (gOldGroups) are dropped.
  * \param[in,out] config  The settings; source becomes the file
  * \param[out]    error   Set to the reason if it cannot be written
  * \return  TRUE if the file was written
  */
 gboolean ConfigSave(Config *config, GString *error)
 {
-    GDateTime *now     = g_date_time_new_now_local();
-    char      *date    = g_date_time_format(now, "%-d %B %Y");
-    char      *comment = g_strdup_printf(RATE_COMMENT, date);
-    char      *folder  = g_path_get_dirname(config->savePath);
-    GError    *gerror  = NULL;
-    gboolean   ok      = FALSE;
+    char     *folder = g_path_get_dirname(config->savePath);
+    GError   *gerror = NULL;
+    gboolean  ok     = FALSE;
+    guint     i;
 
     ConfigEnsureFile(config);
-    g_key_file_set_comment(config->file, "duty", "rate", comment, NULL);
+    for(i = 0; i < G_N_ELEMENTS(gOldGroups); i++)
+        g_key_file_remove_group(config->file, gOldGroups[i], NULL);
 
     if(g_mkdir_with_parents(folder, 0755) != 0)
         g_string_printf(error, "Cannot make the folder %s.", folder);
@@ -339,9 +282,6 @@ gboolean ConfigSave(Config *config, GString *error)
 
     g_clear_error(&gerror);
     g_free(folder);
-    g_free(comment);
-    g_free(date);
-    g_date_time_unref(now);
     return(ok);
 }
 
@@ -357,6 +297,7 @@ void ConfigFree(Config *config)
     if(config->file != NULL)
         g_key_file_free(config->file);
     g_key_file_free(config->defaults);
+    g_hash_table_destroy(config->litres);
     g_free(config->homeStatus);
     g_free(config->bondStatus);
     g_free(config->paidStatus);
@@ -382,9 +323,9 @@ gboolean ConfigBottleDuty(const Config *config, const char *size,
 
     if(litres <= 0.0)
     {
-        g_string_printf(error, "The duty cannot be worked out: add the "
-                        "size \"%s\" to [sizes] in %s, in litres.",
-                        size ? size : "", config->source);
+        g_string_printf(error, "The duty cannot be worked out: set the "
+                        "litres in a \"%s\" on the Config tab.",
+                        size ? size : "");
         return(FALSE);
     }
 

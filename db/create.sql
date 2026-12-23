@@ -25,7 +25,8 @@ CREATE TABLE status (
 
 CREATE TABLE sizes (
    sizeid INT PRIMARY KEY,
-   name   CHAR(8)
+   name   CHAR(8),
+   litres REAL               -- for working out duty
 );
 
 CREATE TABLE region (
@@ -77,6 +78,16 @@ CREATE TABLE collection (
               REFERENCES region (regionid)
 );
 
+-- Settings shared by winemanager and the web site, changed on
+-- winemanager's Config tab:
+--   duty_rate  UK duty on wine, pounds per litre of pure alcohol
+--   abv        strength assumed for every wine, percent alcohol
+--   vat        VAT, percent, charged on the price plus the duty
+CREATE TABLE settings (
+   name   VARCHAR(30) PRIMARY KEY,
+   value  VARCHAR(80)
+);
+
 CREATE TABLE drunk (
    collectionid INT,
    bottles      INT,
@@ -103,9 +114,15 @@ INSERT INTO status VALUES (2, 'In bond');
 INSERT INTO status VALUES (3, 'Tax paid');
 
 -- Size
-INSERT INTO sizes VALUES (1, 'Bottle');
-INSERT INTO sizes VALUES (2, 'Half');
-INSERT INTO sizes VALUES (3, 'Magnum');
+INSERT INTO sizes VALUES (1, 'Bottle', 0.75);
+INSERT INTO sizes VALUES (2, 'Half',   0.375);
+INSERT INTO sizes VALUES (3, 'Magnum', 1.5);
+
+-- Duty and VAT (30.62 is the duty rate from 1 February 2026; see
+-- https://www.gov.uk/guidance/alcohol-duty-rates)
+INSERT INTO settings VALUES ('duty_rate', '30.62');
+INSERT INTO settings VALUES ('abv',       '14');
+INSERT INTO settings VALUES ('vat',       '20');
 
 
 GRANT SELECT ON producers  TO PUBLIC;
@@ -118,6 +135,7 @@ GRANT SELECT ON region     TO PUBLIC;
 GRANT SELECT ON vendor     TO PUBLIC;
 GRANT SELECT ON collection TO PUBLIC;
 GRANT SELECT ON drunk      TO PUBLIC;
+GRANT SELECT ON settings   TO PUBLIC;
 
 -- The web server records bottles being removed (remove.cgi)
 GRANT INSERT, UPDATE ON drunk TO apache;

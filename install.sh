@@ -261,7 +261,8 @@ setup_database() {
 
     say "Creating the tables (if they are not there already)"
     if [ "$DRYRUN" = 1 ]; then
-        note "would run db/create.sql, granting $WEBUSER its rights"
+        note "would run db/create.sql, granting $WEBUSER its rights (or" \
+             "db/update.sql if the tables are there)"
         return
     fi
     local have
@@ -294,6 +295,13 @@ cannot create it: see INSTALL.md (database on another computer)."
         note "Created the tables, with no wines in them yet"
     else
         note "The tables are already there: the wines in them are kept"
+        # Bring tables made by an older create.sql up to date (it leaves
+        # alone anything already done)
+        psql_db -q -v ON_ERROR_STOP=1 -f "$SRC/db/update.sql" \
+                >/dev/null 2>&1 ||
+            die "Could not bring the tables up to date with db/update.sql:" \
+                "run it by hand to see why (INSTALL.md, Updating)."
+        note "Brought the tables up to date (db/update.sql)"
         [ "$webrole" = 1 ] &&
         psql_db -q -c "GRANT INSERT, UPDATE ON drunk TO \"$WEBUSER\"" ||
             warn "Could not let $WEBUSER record bottles drunk: see \

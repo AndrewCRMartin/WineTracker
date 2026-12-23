@@ -1,20 +1,22 @@
 /**
  * \file   configtab.c
- * \brief  The Config tab: change the settings in winemanager.conf
- *         without editing it by hand.
+ * \brief  The Config tab: change the settings without editing files
+ *         or the database by hand.
  *
- * The tab shows the duty and VAT rates, the litres in each bottle size
- * in the sizes table, which statuses mean "at home", "in bond" and
- * duty-paid storage, and
- * the default values filled in on the Add wine form.
- * Save writes them to the settings file (keeping its comments) and
- * they are used straight away; Revert puts back the saved values.
+ * The tab shows the duty rate, strength and VAT, the litres in each
+ * bottle size, which statuses mean "at home", "in bond" and duty-paid
+ * storage, and the default values filled in on the Add wine form.
+ * Save writes the duty, strength, VAT and litres to the database (see
+ * settings.c), where the web site's In-bond page reads them too, and
+ * the rest to the settings file (keeping its comments). They are used
+ * straight away; Revert puts back the saved values.
  */
 
 #include "configtab.h"
 #include "db.h"
 #include "fields.h"
 #include "message.h"
+#include "settings.h"
 
 /** Bottle size used in the worked example. */
 #define EXAMPLE_SIZE   "Bottle"
@@ -44,7 +46,7 @@ typedef struct
     GtkWidget *home;     /**< Status meaning "at home"               */
     GtkWidget *bond;     /**< Status meaning "in bond"               */
     GtkWidget *paid;     /**< Status meaning duty-paid storage       */
-    GtkWidget *where;    /**< Says which file is used                */
+    GtkWidget *where;    /**< Says where the settings are kept       */
     GtkWidget *message;  /**< Message line                           */
 } ConfigTab;
 
@@ -398,15 +400,21 @@ static void ChooseStatus(GtkWidget *combo, const char *name)
 }
 
 /**
- * \brief  Shows the settings in use in the boxes, e.g. after Revert.
+ * \brief  Shows the settings in the boxes, e.g. after Revert: the duty,
+ *         strength, VAT and litres as now saved in the database (which
+ *         may have been changed elsewhere), and the rest as in use.
  * \param[in] tab  The tab
  */
 static void ShowValues(ConfigTab *tab)
 {
-    Config *c    = tab->config;
-    char   *text = NULL;
-    guint   i;
+    Config  *c     = tab->config;
+    GString *error = g_string_new(NULL);
+    char    *text  = NULL;
+    guint    i;
 
+    if(!SettingsLoad(tab->conn, c, error))
+        MessageShow(tab->message, MESSAGE_ERROR, error->str);
+    g_string_free(error, TRUE);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(tab->rate), c->dutyRate);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(tab->abv), c->abv);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(tab->vat), c->vat);
@@ -428,10 +436,16 @@ static void ShowValues(ConfigTab *tab)
     }
 
     if(!g_strcmp0(c->source, c->savePath))
-        text = g_strdup_printf("Settings file: %s", c->savePath);
+        text = g_strdup_printf("The duty, VAT and bottle sizes are kept in "
+                               "the database, where the web site uses "
+                               "them too. The rest are in %s.",
+                               c->savePath);
     else
-        text = g_strdup_printf("Using %s. Save writes them to %s.",
-                               c->source, c->savePath);
+        text = g_strdup_printf("The duty, VAT and bottle sizes are kept in "
+                               "the database, where the web site uses "
+                               "them too. The rest come from %s; Save "
+                               "writes them to %s.", c->source,
+                               c->savePath);
     gtk_label_set_text(GTK_LABEL(tab->where), text);
     g_free(text);
     UpdateExample(NULL, tab);
@@ -457,8 +471,41 @@ static void SetDefaults(ConfigTab *tab)
 }
 
 /**
- * \brief  Called when Save is pressed: checks the values, writes them
- *         to the settings file and starts using them.
+ * \brief  Saves the duty, strength, VAT and litres from their boxes to
+ *         the database. If that fails, the saved values are read back.
+ * \param[in]  tab    The tab
+ * \param[out] error  Set to the reason if they cannot be saved
+ * \return  TRUE if they were saved
+ */
+static gboolean SaveToDatabase(ConfigTab *tab, GString *error)
+{
+    Config  *c       = tab->config;
+    GString *ignored = g_string_new(NULL);
+    guint    i;
+
+    c->dutyRate = gtk_spin_button_get_value(GTK_SPIN_BUTTON(tab->rate));
+    c->abv      = gtk_spin_button_get_value(GTK_SPIN_BUTTON(tab->abv));
+    c->vat      = gtk_spin_button_get_value(GTK_SPIN_BUTTON(tab->vat));
+    for(i = 0; i < tab->sizes->len; i++)
+    {
+        SizeRow *row = g_ptr_array_index(tab->sizes, i);
+        ConfigSetLitres(c, row->name,
+                    gtk_spin_button_get_value(GTK_SPIN_BUTTON(row->spin)));
+    }
+    if(SettingsSave(tab->conn, c, error))
+    {
+        g_string_free(ignored, TRUE);
+        return(TRUE);
+    }
+    SettingsLoad(tab->conn, c, ignored);
+    g_string_free(ignored, TRUE);
+    return(FALSE);
+}
+
+/**
+ * \brief  Called when Save is pressed: checks the values, saves them
+ *         (to the database and the settings file) and starts using
+ *         them.
  * \param[in] button  The Save button (unused)
  * \param[in] data    The tab
  */
@@ -470,7 +517,6 @@ static void OnSave(GtkButton *button, gpointer data)
     const char *home  = gtk_combo_box_get_active_id(GTK_COMBO_BOX(tab->home));
     const char *bond  = gtk_combo_box_get_active_id(GTK_COMBO_BOX(tab->bond));
     const char *paid  = gtk_combo_box_get_active_id(GTK_COMBO_BOX(tab->paid));
-    guint       i;
 
     (void)button;
     if((home == NULL) || (bond == NULL) || (paid == NULL) ||
@@ -483,31 +529,22 @@ static void OnSave(GtkButton *button, gpointer data)
         return;
     }
 
-    ConfigSetNumber(c, "duty", "rate",
-                    gtk_spin_button_get_value(GTK_SPIN_BUTTON(tab->rate)));
-    ConfigSetNumber(c, "duty", "abv",
-                    gtk_spin_button_get_value(GTK_SPIN_BUTTON(tab->abv)));
-    ConfigSetNumber(c, "duty", "vat",
-                    gtk_spin_button_get_value(GTK_SPIN_BUTTON(tab->vat)));
-    for(i = 0; i < tab->sizes->len; i++)
-    {
-        SizeRow *row = g_ptr_array_index(tab->sizes, i);
-        ConfigSetNumber(c, "sizes", row->name,
-                    gtk_spin_button_get_value(GTK_SPIN_BUTTON(row->spin)));
-    }
     ConfigSetText(c, "status", "home", home);
     ConfigSetText(c, "status", "bond", bond);
     ConfigSetText(c, "status", "paid", paid);
     SetDefaults(tab);
 
-    if(ConfigRefresh(c, error) && ConfigSave(c, error))
+    if(SaveToDatabase(tab, error) && ConfigRefresh(c, error) &&
+       ConfigSave(c, error))
     {
-        char *text = g_strdup_printf("Saved to %s, and in use now (the "
+        char *text = g_strdup_printf("Saved, and in use now: the duty, VAT "
+                                     "and sizes in the database (for the "
+                                     "web site too), the rest in %s (the "
                                      "Add wine defaults from the next "
                                      "Reset).", c->savePath);
+        ShowValues(tab);
         MessageShow(tab->message, MESSAGE_SUCCESS, text);
         g_free(text);
-        ShowValues(tab);
     }
     else
     {
