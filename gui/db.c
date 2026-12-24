@@ -148,8 +148,16 @@ PGconn *DbConnect(const char *conninfo, GString *error)
 
     if(PQstatus(conn) != CONNECTION_OK)
     {
-        g_string_printf(error, "Cannot connect to the database (%s): %s",
-                        conninfo, PQerrorMessage(conn));
+        /* Not the connection string itself, which may hold a password */
+        const char *host = (conn != NULL) ? PQhost(conn) : NULL;
+
+        g_string_printf(error, "Cannot connect to the database %s on %s: "
+                        "%s", (conn && PQdb(conn)) ? PQdb(conn) : "",
+                        (host && (*host != '/')) ? host : "this computer",
+                        conn ? PQerrorMessage(conn) : "out of memory");
+        while((error->len > 0) &&
+              g_ascii_isspace(error->str[error->len - 1]))
+            g_string_truncate(error, error->len - 1);
         PQfinish(conn);
         return(NULL);
     }

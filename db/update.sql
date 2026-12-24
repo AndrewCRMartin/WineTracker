@@ -1,9 +1,17 @@
 -- Brings a database made with an older create.sql up to date, keeping
 -- every wine. It can be run more than once: anything already done is
--- left alone. install.sh runs it on an existing database; by hand:
+-- left alone. winemanager offers to run it when it starts, if the
+-- database's schema_version (in the settings table) is older than its
+-- own (DB_SCHEMA_VERSION in gui/dbsetup.h); by hand:
 --    psql -d winetracker -f db/update.sql
 --
--- December 2026: duty, strength and VAT move from winemanager.conf and the
+-- To change the tables: add the change here (so that it does nothing if
+-- run again), make the same change in create.sql, and raise the
+-- schema_version at the end of both and DB_SCHEMA_VERSION together.
+--
+-- Version 1: the tables before there was a version number.
+--
+-- Version 2, December 2026: duty, strength and VAT move from winemanager.conf and the
 -- web site's config.pm into the database (the settings table), and the
 -- litres in each bottle size into the sizes table, so that winemanager's
 -- Config tab changes them for both.
@@ -35,3 +43,7 @@ $$;
 UPDATE sizes SET litres = 0.75  WHERE TRIM(name) = 'Bottle' AND litres IS NULL;
 UPDATE sizes SET litres = 0.375 WHERE TRIM(name) = 'Half'   AND litres IS NULL;
 UPDATE sizes SET litres = 1.5   WHERE TRIM(name) = 'Magnum' AND litres IS NULL;
+
+-- Done: the tables are now version 2
+DELETE FROM settings WHERE name = 'schema_version';
+INSERT INTO settings VALUES ('schema_version', '2');

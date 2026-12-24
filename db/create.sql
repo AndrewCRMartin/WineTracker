@@ -124,6 +124,11 @@ INSERT INTO settings VALUES ('duty_rate', '30.62');
 INSERT INTO settings VALUES ('abv',       '14');
 INSERT INTO settings VALUES ('vat',       '20');
 
+-- The version of these tables: db/update.sql brings older ones up to it,
+-- and winemanager offers to run it when the number here is lower than
+-- its DB_SCHEMA_VERSION (gui/dbsetup.h). Change all three together.
+INSERT INTO settings VALUES ('schema_version', '2');
+
 
 GRANT SELECT ON producers  TO PUBLIC;
 GRANT SELECT ON winenames  TO PUBLIC;

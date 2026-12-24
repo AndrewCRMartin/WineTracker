@@ -1,8 +1,9 @@
 /**
  * \file   config.h
- * \brief  The settings: status names and default values from
- *         winemanager.conf, and the duty, strength, VAT and bottle
- *         litres from the database (see settings.c).
+ * \brief  The settings: the database connection, status names and
+ *         default values from winemanager.conf, and the duty,
+ *         strength, VAT and bottle litres from the database (see
+ *         settings.c).
  */
 
 #ifndef CONFIG_H
@@ -33,8 +34,14 @@ void     ConfigFree(Config *config);
 gboolean ConfigRefresh(Config *config, GString *error);
 double   ConfigSizeLitres(const Config *config, const char *size);
 void     ConfigSetLitres(Config *config, const char *size, double litres);
+char    *ConfigText(const Config *config, const char *group,
+                    const char *key);
 void     ConfigSetText(Config *config, const char *group, const char *key,
                        const char *text);
+gboolean ConfigHasGroup(const Config *config, const char *group);
+char    *ConfigMakeConnInfo(const char *name, const char *host,
+                            const char *user, const char *password);
+char    *ConfigConnInfo(const Config *config);
 gboolean ConfigSave(Config *config, GString *error);
 char    *ConfigDefault(const Config *config, const char *form,
                        const char *label);

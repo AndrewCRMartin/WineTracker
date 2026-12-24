@@ -1,4 +1,4 @@
 winemanager
 *.o
 defaults.h
-dbconn.h
+sqlfiles.h

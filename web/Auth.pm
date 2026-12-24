@@ -16,7 +16,7 @@ package Auth;
 #     logout_cookie()                    the "Set-Cookie: ..." header line that logs them out
 #     login_button(%opts)                prints the full-width Login button (see below)
 #
-# The password file is plain text, one "username:hash" per line (add users with adduser.pl).
+# The password file is plain text, one "username:hash" per line (add users on winemanager's Setup tab).
 # The hash is SHA-512 crypt ($6$...), so the passwords themselves are never stored.
 #
 # Both files (.htpasswd and the cookie secret, .htsecret) live in the same folder as this
@@ -24,10 +24,11 @@ package Auth;
 # and the folder is public. Anyone who could download .htsecret could log in as anybody.
 # Removing a user from the file logs them out straight away.
 #
-# Where logins work from, and how long they last, are set in config.pm (loginLocalOnly,
-# loginNetworks, loginBlocked, loginDays). From anywhere else nobody counts as logged in,
-# even with a valid cookie, and the Login button is not offered. If those settings are
-# missing or wrong, nobody can log in (and the reason goes to the web server's error log).
+# Where logins work from, and how long they last, are set in config.pm or .htconfig.pl
+# (loginLocalOnly, loginNetworks, loginBlocked, loginDays; winemanager's Setup tab writes
+# the networks to .htconfig.pl). From anywhere else nobody counts as logged in, even with
+# a valid cookie, and the Login button is not offered. If those settings are missing or
+# wrong, nobody can log in (and the reason goes to the web server's error log).
 #
 # The cookie holds   username|expiry|signature   where the signature is an HMAC-SHA256 of the
 # first two parts made with the secret, so it cannot be forged or edited without the secret.
@@ -53,7 +54,7 @@ our @EXPORT_OK = qw(login_allowed_here logged_in require_login check_password lo
 # ---- settings ---------------------------------------------------------------------------
 my $HERE = dirname(abs_path(__FILE__));                             # the folder this module is in
 our $PASSWD_FILE   = $ENV{WINE_PASSWD} // "$HERE/.htpasswd";        # username:hash lines
-our $SECRET_FILE   = $ENV{WINE_SECRET} // "$HERE/.htsecret";        # random text, made by adduser.pl
+our $SECRET_FILE   = $ENV{WINE_SECRET} // "$HERE/.htsecret";        # random text, made by winemanager
 our $COOKIE_NAME   = 'wine_auth';
 our $SESSION_DAYS  = ($config::loginDays // '') =~ /^[1-9][0-9]{0,4}\z/ ? $config::loginDays : 1;   # how long a login lasts
 
@@ -73,7 +74,7 @@ sub _same {                         # compare two strings without stopping at th
 my $secret;
 sub _secret {
     return $secret if defined $secret;
-    open my $fh, '<', $SECRET_FILE or die "Auth: cannot read $SECRET_FILE ($!). Run adduser.pl to create it.\n";
+    open my $fh, '<', $SECRET_FILE or die "Auth: cannot read $SECRET_FILE ($!). Add a login on winemanager's Setup tab to create it.\n";
     chomp($secret = <$fh> // '');
     die "Auth: $SECRET_FILE is too short (need at least 32 characters)\n" if length $secret < 32;
     return $secret;

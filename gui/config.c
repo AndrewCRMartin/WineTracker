@@ -1,8 +1,9 @@
 /**
  * \file   config.c
- * \brief  The settings: status names and default values from
- *         winemanager.conf, and the duty, strength, VAT and bottle
- *         litres, which are kept in the database (see settings.c).
+ * \brief  The settings: the database connection, status names and
+ *         default values from winemanager.conf, and the duty,
+ *         strength, VAT and bottle litres, which are kept in the
+ *         database (see settings.c).
  *
  * The built-in settings are winemanager.conf itself, turned into a C
  * string (defaults.h) by the Makefile, so there is only one copy of
@@ -10,6 +11,7 @@
  */
 
 #include <math.h>
+#include <sys/stat.h>
 #include <glib/gstdio.h>
 #include "config.h"
 #include "defaults.h"
@@ -180,6 +182,101 @@ static void ConfigEnsureFile(Config *config)
 }
 
 /**
+ * \brief  Reads a text setting, from the settings file if it has it,
+ *         or else from the built-in settings.
+ * \param[in] config  The settings
+ * \param[in] group   Group, e.g. "database"
+ * \param[in] key     Key, e.g. "host"
+ * \return  The value, without spaces at either end (free it with
+ *          g_free()), or NULL if neither has it
+ */
+char *ConfigText(const Config *config, const char *group, const char *key)
+{
+    return(ConfigValue(config, group, key));
+}
+
+/**
+ * \brief  Tells whether the settings file (not the built-in settings)
+ *         has a group, e.g. whether a database has been set up.
+ * \param[in] config  The settings
+ * \param[in] group   Group, e.g. "database"
+ * \return  TRUE if it has
+ */
+gboolean ConfigHasGroup(const Config *config, const char *group)
+{
+    return((config->file != NULL) &&
+           g_key_file_has_group(config->file, group));
+}
+
+/**
+ * \brief  Adds a keyword and value to a libpq connection string, in
+ *         quotes, unless the value is empty.
+ * \param[in,out] conninfo  The connection string
+ * \param[in]     keyword   e.g. "dbname"
+ * \param[in]     value     Its value (may be NULL)
+ */
+static void AddConnValue(GString *conninfo, const char *keyword,
+                         const char *value)
+{
+    const char *c;
+
+    if((value == NULL) || (*value == '\0'))
+        return;
+    if(conninfo->len > 0)
+        g_string_append_c(conninfo, ' ');
+    g_string_append_printf(conninfo, "%s='", keyword);
+    for(c = value; *c != '\0'; c++)
+    {
+        if((*c == '\'') || (*c == '\\'))
+            g_string_append_c(conninfo, '\\');
+        g_string_append_c(conninfo, *c);
+    }
+    g_string_append_c(conninfo, '\'');
+}
+
+/**
+ * \brief  Makes a libpq connection string, leaving out anything empty.
+ * \param[in] name      Database name
+ * \param[in] host      Computer it is on ("" for this one, through the
+ *                      local socket)
+ * \param[in] user      PostgreSQL username ("" for the login name)
+ * \param[in] password  Password ("" for none, or ~/.pgpass)
+ * \return  The connection string (free it with g_free())
+ */
+char *ConfigMakeConnInfo(const char *name, const char *host,
+                         const char *user, const char *password)
+{
+    GString *conninfo = g_string_new(NULL);
+
+    AddConnValue(conninfo, "dbname", name);
+    AddConnValue(conninfo, "host", host);
+    AddConnValue(conninfo, "user", user);
+    AddConnValue(conninfo, "password", password);
+    return(g_string_free(conninfo, FALSE));
+}
+
+/**
+ * \brief  Makes the libpq connection string for the database in the
+ *         [database] settings: name, host, user and password.
+ * \param[in] config  The settings
+ * \return  The connection string (free it with g_free())
+ */
+char *ConfigConnInfo(const Config *config)
+{
+    char *name     = ConfigValue(config, "database", "name");
+    char *host     = ConfigValue(config, "database", "host");
+    char *user     = ConfigValue(config, "database", "user");
+    char *password = ConfigValue(config, "database", "password");
+    char *conninfo = ConfigMakeConnInfo(name, host, user, password);
+
+    g_free(name);
+    g_free(host);
+    g_free(user);
+    g_free(password);
+    return(conninfo);
+}
+
+/**
  * \brief  Changes a text setting. Call ConfigRefresh() afterwards, and
  *         ConfigSave() to keep it.
  * \param[in,out] config  The settings
@@ -249,9 +346,28 @@ void ConfigSetDefault(Config *config, const char *form, const char *label,
 }
 
 /**
+ * \brief  Writes a key file that only its owner may read, from the
+ *         moment it is made.
+ * \param[in]  file    The key file
+ * \param[in]  path    Where to write it
+ * \param[out] gerror  Set to the reason if it cannot be written
+ * \return  TRUE if it was written
+ */
+static gboolean SavePrivately(GKeyFile *file, const char *path,
+                              GError **gerror)
+{
+    mode_t   old = umask(077);
+    gboolean ok  = g_key_file_save_to_file(file, path, gerror);
+
+    umask(old);
+    return(ok);
+}
+
+/**
  * \brief  Writes the settings to the settings file (savePath),
  *         creating it and its folder if need be. Groups whose settings
- *         are now in the database (gOldGroups) are dropped.
+ *         are now in the database (gOldGroups) are dropped. Only its
+ *         owner may read it, as it may hold the database password.
  * \param[in,out] config  The settings; source becomes the file
  * \param[out]    error   Set to the reason if it cannot be written
  * \return  TRUE if the file was written
@@ -269,10 +385,11 @@ gboolean ConfigSave(Config *config, GString *error)
 
     if(g_mkdir_with_parents(folder, 0755) != 0)
         g_string_printf(error, "Cannot make the folder %s.", folder);
-    else if(!g_key_file_save_to_file(config->file, config->savePath,
-                                     &gerror))
+    else if(!SavePrivately(config->file, config->savePath, &gerror))
         g_string_printf(error, "Cannot write %s: %s", config->savePath,
                         gerror->message);
+    else if(g_chmod(config->savePath, 0600) != 0)
+        g_string_printf(error, "Cannot make %s private.", config->savePath);
     else
     {
         g_free(config->source);

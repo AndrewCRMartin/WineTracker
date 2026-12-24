@@ -26,7 +26,9 @@ $config::loginDays = 365;
 # 1 = logins only work from the networks listed in loginNetworks; 0 = from anywhere
 $config::loginLocalOnly = 1;
 
-# The home network(s), as address/prefix length (192.168.0.0/24 = 192.168.0.0-255)
+# The home network(s), as address/prefix length (192.168.0.0/24 = 192.168.0.0-255).
+# This and loginBlocked are normally set on winemanager's Setup tab, which writes them
+# (and dbname and dbhost) to .htconfig.pl.
 @config::loginNetworks = ('192.168.0.0/24');
 
 # Addresses that can never log in, even inside loginNetworks. List the proxy here:

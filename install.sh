@@ -1,27 +1,28 @@
 #!/usr/bin/env bash
 # install.sh: installs Wine Tracker on this computer (see INSTALL.md).
 #
-#   ./install.sh            asks a few questions, then installs everything
-#   ./install.sh --dry-run  asks the questions and shows what it would do
+#   ./install.sh            asks where the web pages go, then installs
+#   ./install.sh --dry-run  asks, and shows what it would do
 #
 # Run it from the top folder of the Wine Tracker source, as an ordinary user
 # who can use sudo (not as root). It:
 #   1. finds the Linux distribution and installs the packages needed, with
-#      dnf, yum or apt-get;
-#   2. sets up PostgreSQL (or uses a database server elsewhere) and creates
-#      the winetracker database and its tables;
-#   3. builds the web pages and installs them where you choose, configures
-#      Apache to run them, and creates the first login;
+#      dnf, yum or apt-get, including the PostgreSQL server;
+#   2. sets up PostgreSQL on this computer and starts it;
+#   3. builds the web pages and installs them where you choose, and
+#      configures Apache to run them;
 #   4. builds winemanager (the program for adding and changing wines) and
 #      installs it in ~/bin;
 #   5. checks that the web site answers.
-# It can be run again to update an installation: the database, its wines and
-# the logins are kept.
+# Everything else is set up in winemanager, on its Setup tab: the database
+# (it creates it, and its tables, or uses one on another computer), the
+# networks logins work from, and the users who can log in.
+# It can be run again to update an installation: the database, its wines,
+# the settings and the logins are kept.
 set -euo pipefail
 
 SRC=$(cd "$(dirname "$0")" && pwd)
 DRYRUN=0
-DBNAME=winetracker
 
 # ---- messages and questions -------------------------------------------------
 
@@ -35,15 +36,6 @@ ask() {
     local answer
     read -r -p "$2 [$3]: " answer || true
     printf -v "$1" '%s' "${answer:-$3}"
-}
-
-# confirm "Question" y|n: true if the answer is yes
-confirm() {
-    local answer hint
-    if [ "$2" = y ]; then hint='Y/n'; else hint='y/N'; fi
-    read -r -p "$1 [$hint]: " answer || true
-    answer=${answer:-$2}
-    [[ $answer =~ ^[Yy] ]]
 }
 
 # run COMMAND...: runs it, or just shows it with --dry-run
@@ -111,10 +103,10 @@ selinux_on() { command -v selinuxenabled >/dev/null && selinuxenabled; }
 install_packages() {
     local pkgs
     if [ "$FAMILY" = debian ]; then
-        pkgs=(apache2 postgresql-client libpq-dev libgtk-3-dev gcc make
+        pkgs=(apache2 postgresql postgresql-client libpq-dev libgtk-3-dev
+              libcrypt-dev gcc make
               pkg-config perl libcgi-pm-perl libdbi-perl libdbd-pg-perl
               libtext-csv-perl libtemplate-perl)
-        [ "$DBLOCAL" = 1 ] && pkgs+=(postgresql)
         command -v curl >/dev/null || pkgs+=(curl)
         run sudo apt-get update
         run sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y \
@@ -134,14 +126,15 @@ install_packages() {
                 2>/dev/null || true
         fi
     fi
-    pkgs=(httpd postgresql gtk3-devel gcc make pkgconfig perl perl-CGI
-          perl-DBI perl-DBD-Pg perl-Text-CSV perl-Template-Toolkit)
+    pkgs=(httpd postgresql postgresql-server gtk3-devel gcc make pkgconfig
+          perl perl-CGI perl-DBI perl-DBD-Pg perl-Text-CSV
+          perl-Template-Toolkit)
     # (some systems have curl-minimal, which the curl package conflicts with)
     command -v curl >/dev/null || pkgs+=(curl)
-    if [ "$PKG" = dnf ]; then pkgs+=(libpq-devel)
+    # (with yum, crypt() comes with glibc-devel, which gcc brings)
+    if [ "$PKG" = dnf ]; then pkgs+=(libpq-devel libxcrypt-devel)
     else                      pkgs+=(postgresql-devel)
     fi
-    [ "$DBLOCAL" = 1 ] && pkgs+=(postgresql-server)
     if selinux_on; then
         if [ "$PKG" = dnf ]; then pkgs+=(policycoreutils-python-utils)
         else                      pkgs+=(policycoreutils-python)
@@ -192,20 +185,15 @@ start_service() {
     fi
 }
 
-# ---- step 2: the database ---------------------------------------------------
-
-# psql_db ARGS...: runs psql on the winetracker database as you
-psql_db() {
-    if [ "$DBLOCAL" = 1 ]; then psql -X -d "$DBNAME" "$@"
-    else                        psql -X -h "$DBHOST" -d "$DBNAME" "$@"
-    fi
-}
+# ---- step 2: PostgreSQL -----------------------------------------------------
 
 # as_postgres SQL: runs SQL as the PostgreSQL superuser, on this computer
 as_postgres() {
     (cd / && sudo -u postgres psql -X -qAt -v ON_ERROR_STOP=1 -c "$1")
 }
 
+# Sets up PostgreSQL and starts it. The roles, the database and its tables
+# are made by winemanager (Setup tab, Create database).
 setup_local_postgres() {
     say "Setting up PostgreSQL on this computer"
     if [ "$FAMILY" = redhat ] &&
@@ -227,86 +215,6 @@ setup_local_postgres() {
     done
     as_postgres 'SELECT 1' >/dev/null ||
         die "PostgreSQL did not start: see INSTALL.md (Troubleshooting)."
-}
-
-# make_role NAME: creates a PostgreSQL role that can log in, if missing.
-# On this computer each user logs in to PostgreSQL as the role with their
-# own name (peer authentication), so no passwords are needed.
-make_role() {
-    if [ "$DRYRUN" = 1 ]; then
-        note "would create the PostgreSQL role $1 (if missing)"
-        return
-    fi
-    if [ -z "$(as_postgres "SELECT 1 FROM pg_roles WHERE rolname = '$1'")" ]
-    then
-        as_postgres "CREATE ROLE \"$1\" LOGIN" >/dev/null
-        note "Created the PostgreSQL role $1"
-    fi
-}
-
-setup_database() {
-    if [ "$DBLOCAL" = 1 ]; then
-        setup_local_postgres
-        make_role "$USER"
-        make_role "$WEBUSER"
-        if [ "$DRYRUN" = 1 ]; then
-            note "would create the database $DBNAME (if missing)"
-        elif [ -z "$(as_postgres \
-                "SELECT 1 FROM pg_database WHERE datname = '$DBNAME'")" ]
-        then
-            as_postgres "CREATE DATABASE $DBNAME OWNER \"$USER\"" >/dev/null
-            note "Created the database $DBNAME, owned by $USER"
-        fi
-    fi
-
-    say "Creating the tables (if they are not there already)"
-    if [ "$DRYRUN" = 1 ]; then
-        note "would run db/create.sql, granting $WEBUSER its rights (or" \
-             "db/update.sql if the tables are there)"
-        return
-    fi
-    local have
-    have=$(psql_db -qAt -c "SELECT 1 FROM information_schema.tables
-                            WHERE table_name = 'collection'") ||
-        die "Cannot connect to the database $DBNAME$([ "$DBLOCAL" = 1 ] ||
-             echo " on $DBHOST") as $USER: see INSTALL.md (database)."
-    # On another computer, the web server's role may not be there yet: try
-    # to create it (which needs the right to create roles there)
-    local webrole=1
-    if [ "$DBLOCAL" = 0 ] && [ -z "$(psql_db -qAt -c \
-            "SELECT 1 FROM pg_roles WHERE rolname = '$WEBUSER'")" ]; then
-        if psql_db -q -c "CREATE ROLE \"$WEBUSER\" LOGIN" 2>/dev/null; then
-            note "Created the PostgreSQL role $WEBUSER on $DBHOST"
-        else
-            webrole=0
-            warn "There is no PostgreSQL role $WEBUSER on $DBHOST and you \
-cannot create it: see INSTALL.md (database on another computer)."
-        fi
-    fi
-    if [ -z "$have" ]; then
-        # db/create.sql gives the web server (the role 'apache') the right
-        # to record bottles drunk: use this system's web server user, or
-        # leave that out if it has no role.
-        if [ "$webrole" = 1 ]; then
-            sed "s/ TO apache;/ TO \"$WEBUSER\";/" "$SRC/db/create.sql"
-        else
-            grep -v ' TO apache;' "$SRC/db/create.sql"
-        fi | psql_db -q -v ON_ERROR_STOP=1 >/dev/null
-        note "Created the tables, with no wines in them yet"
-    else
-        note "The tables are already there: the wines in them are kept"
-        # Bring tables made by an older create.sql up to date (it leaves
-        # alone anything already done)
-        psql_db -q -v ON_ERROR_STOP=1 -f "$SRC/db/update.sql" \
-                >/dev/null 2>&1 ||
-            die "Could not bring the tables up to date with db/update.sql:" \
-                "run it by hand to see why (INSTALL.md, Updating)."
-        note "Brought the tables up to date (db/update.sql)"
-        [ "$webrole" = 1 ] &&
-        psql_db -q -c "GRANT INSERT, UPDATE ON drunk TO \"$WEBUSER\"" ||
-            warn "Could not let $WEBUSER record bottles drunk: see \
-INSTALL.md (database)."
-    fi
 }
 
 # ---- step 3: the web pages --------------------------------------------------
@@ -333,25 +241,30 @@ local_networks() {
          }' /proc/net/route 2>/dev/null | sort -u | paste -sd' ' -
 }
 
-# Settings for this computer, read by config.pm (see INSTALL.md)
+# Settings for this computer, read by config.pm (see INSTALL.md), unless
+# there are some already: winemanager's Setup tab changes them
 write_local_config() {
-    local nets='' net
-    for net in $LOGINNETS; do nets+="'$net', "; done
+    if sudo test -e "$WEBDIR/.htconfig.pl"; then
+        note "Kept the settings in $WEBDIR/.htconfig.pl"
+        return
+    fi
+    local nets
+    nets=$(local_networks || true)
+    nets=$(printf "'%s', " ${nets:-192.168.0.0/24}); nets=${nets%, }
     write "$WEBDIR/.htconfig.pl" 644 <<EOF
-# Settings for this computer, written by install.sh: they override those in
-# config.pm, which 'make install' replaces. 'make install' never touches this
-# file. Its name starts with .ht, so the web server never sends it.
+# Settings for this computer: they override those in config.pm, which
+# 'make install' replaces. 'make install' never touches this file. Its
+# name starts with .ht, so the web server never sends it. winemanager's
+# Setup tab writes the database and the networks logins work from.
 
 # The database, and the computer it is on ('' for this one)
-\$config::dbname = '$DBNAME';
-\$config::dbhost = '$( [ "$DBLOCAL" = 1 ] || echo "$DBHOST" )';
+\$config::dbname = 'winetracker';
+\$config::dbhost = '';
 
-# Logins only work from these networks (address/prefix length)
+# Logins only work from these networks, and never from these addresses
 \$config::loginLocalOnly = 1;
-@config::loginNetworks  = (${nets%, });
-# Addresses that can never log in, e.g. a proxy that all visits from the
-# internet come through (they would look local)
-@config::loginBlocked   = ();
+@config::loginNetworks = ($nets);
+@config::loginBlocked = ();
 
 1;
 EOF
@@ -367,7 +280,7 @@ Alias $URLPATH "$WEBDIR"
     DirectoryIndex index.cgi
     AllowOverride All
     Require all granted
-    # Never send the login files (.htpasswd, .htsecret) or .htconfig.pl
+    # Never send .ht files, such as .htconfig.pl (settings for this computer)
     <Files ".ht*">
         Require all denied
     </Files>
@@ -408,18 +321,6 @@ install_web() {
 above it must be open to others (chmod o+x)."
     fi
 
-    if sudo test -s "$WEBDIR/.htpasswd"; then
-        note "Logins are kept (add more with auth/adduser.pl)"
-    elif [ -n "$WEBLOGIN" ]; then
-        say "Creating the login $WEBLOGIN (to remove bottles on the web site)"
-        run sudo perl "$SRC/auth/adduser.pl" "$WEBDIR/.htpasswd" "$WEBLOGIN"
-    fi
-    if sudo test -e "$WEBDIR/.htpasswd" || [ "$DRYRUN" = 1 ]; then
-        run sudo chown "$WEBUSER:$WEBUSER" "$WEBDIR/.htpasswd" \
-            "$WEBDIR/.htsecret"
-        run sudo chmod 600 "$WEBDIR/.htpasswd" "$WEBDIR/.htsecret"
-    fi
-
     say "Starting the web server"
     if [ "$DRYRUN" = 0 ]; then
         sudo apachectl configtest 2>&1 | grep -v '^Syntax OK$' || true
@@ -427,31 +328,60 @@ above it must be open to others (chmod o+x)."
     start_service "$WEBSERVICE"
 }
 
-open_firewall() {
+# The firewall is left alone, but if it would stop other computers
+# reaching the web site, this says how to let them
+firewall_note() {
     if command -v firewall-cmd >/dev/null &&
-       sudo firewall-cmd --state >/dev/null 2>&1; then
-        if confirm "Let other computers reach the web site (open http in \
-the firewall)?" y; then
-            run sudo firewall-cmd --permanent --add-service=http
-            run sudo firewall-cmd --reload
-        fi
+       sudo firewall-cmd --state >/dev/null 2>&1 &&
+       ! sudo firewall-cmd --list-services | grep -qw http; then
+        note "The firewall stops other computers reaching the web site. To"
+        note "let them: sudo firewall-cmd --permanent --add-service=http"
+        note "          sudo firewall-cmd --reload"
     elif command -v ufw >/dev/null &&
          sudo ufw status 2>/dev/null | grep -q 'Status: active'; then
-        if confirm "Let other computers reach the web site (allow port 80 \
-in ufw)?" y; then
-            run sudo ufw allow 80/tcp
-        fi
+        note "If ufw stops other computers reaching the web site, let them"
+        note "with: sudo ufw allow 80/tcp"
     fi
 }
 
 # ---- step 4: winemanager ----------------------------------------------------
 
+# set_setting GROUP KEY VALUE: sets KEY in GROUP of winemanager's settings
+# file (adding them if need be), keeping everything else in the file
+set_setting() {
+    local file="$HOME/.config/winemanager.conf"
+    if [ "$DRYRUN" = 1 ]; then
+        note "would set $2=$3 in [$1] of $file"
+        return
+    fi
+    S_GROUP=$1 S_KEY=$2 S_VALUE=$3 perl -0777 -i -pe '
+        my ($group, $key, $value) = @ENV{qw(S_GROUP S_KEY S_VALUE)};
+        my @lines = split /^/m;
+        my ($in, $done, $seen) = (0, 0, 0);
+        for (@lines) {
+            if (/^\s*\[(.*)\]/) {
+                $_ = "$key=$value\n$_" if $in && !$done++;
+                $in = ($1 eq $group); $seen ||= $in;
+            } elsif ($in && /^\s*\Q$key\E\s*=/) {
+                $_ = $done++ ? "" : "$key=$value\n";
+            }
+        }
+        push @lines, "$key=$value\n" if $in && !$done;
+        push @lines, "\n[$group]\n$key=$value\n" unless $seen;
+        $_ = join "", @lines;' "$file"
+}
+
 install_winemanager() {
-    local conn="dbname=$DBNAME"
-    [ "$DBLOCAL" = 1 ] || conn+=" host=$DBHOST"
-    say "Building winemanager (database \"$conn\") and installing it in ~/bin"
-    run make -C "$SRC/gui" -s DBCONN="$conn"
-    run make -C "$SRC/gui" -s install DBCONN="$conn"
+    say "Building winemanager and installing it in ~/bin"
+    local file="$HOME/.config/winemanager.conf" fresh=1
+    # A settings file with a database already says which (on this
+    # computer, or another); otherwise it is on this computer, through
+    # PostgreSQL's local socket
+    [ -f "$file" ] && grep -q '^[[:space:]]*\[database\]' "$file" && fresh=0
+    run make -C "$SRC/gui" -s
+    run make -C "$SRC/gui" -s install
+    set_setting web folder "$WEBDIR"
+    [ "$fresh" = 0 ] || set_setting database host ""
     case ":$PATH:" in
         *":$HOME/bin:"*) ;;
         *) warn "~/bin is not on your PATH: run it as ~/bin/winemanager, or \
@@ -467,58 +397,30 @@ check_site() {
         note "would fetch http://localhost$URLPATH/"
         return
     fi
-    local page code ok=1
-    for page in index.cgi everything.cgi inbond.cgi stats.cgi; do
-        code=$(curl -s -o /dev/null -w '%{http_code}' \
-               "http://localhost$URLPATH/$page" || echo 000)
-        if [ "$code" = 200 ]; then
-            note "$page: OK"
-        else
-            note "$page: failed (HTTP $code)"; ok=0
-        fi
-    done
-    if ! curl -s "http://localhost$URLPATH/everything.cgi" |
-         grep -q '<table'; then
-        note "everything.cgi did not show the table of wines"; ok=0
+    # (the other pages need the database, which winemanager makes)
+    local code
+    code=$(curl -s -o /dev/null -w '%{http_code}' \
+           "http://localhost$URLPATH/index.cgi" || echo 000)
+    if [ "$code" = 200 ]; then
+        note "index.cgi: OK"
+    else
+        warn "The web site is not working (index.cgi: HTTP $code): see \
+INSTALL.md (Troubleshooting); the web server's error log usually says why."
     fi
-    [ "$ok" = 1 ] || warn "The web site is not working yet: see INSTALL.md \
-(Troubleshooting); the web server's error log usually says why."
     return 0
 }
 
 # ---- the questions ----------------------------------------------------------
 
 ask_questions() {
-    say "A few questions (press Enter to take the answer in brackets)"
+    say "One question (press Enter to take the answer in brackets)"
     ask WEBDIR "Folder to install the web pages in" /var/www/html/winetracker
     WEBDIR=${WEBDIR%/}
     [[ $WEBDIR = /* ]] || die "The folder must be a full path, from /."
-    ask URLPATH "Address of the pages on the web server" /winetracker
-    URLPATH=/${URLPATH#/}; URLPATH=${URLPATH%/}
-
-    if confirm "Keep the database on this computer (installs PostgreSQL)?" y
-    then
-        DBLOCAL=1; DBHOST=''
-    else
-        DBLOCAL=0
-        ask DBHOST "Name of the computer with the PostgreSQL server" db
-    fi
-
-    LOGINNETS=$(local_networks || true)
-    ask LOGINNETS "Networks that logins work from (space between them)" \
-        "${LOGINNETS:-192.168.0.0/24}"
-    for net in $LOGINNETS; do
-        [[ $net =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$ ]] ||
-            die "'$net' is not a network like 192.168.1.0/24."
-    done
-
-    WEBLOGIN=''
-    if ! sudo test -s "$WEBDIR/.htpasswd" 2>/dev/null; then
-        ask WEBLOGIN "Username for logging in to the web site (blank: none \
-yet)" "$USER"
-        [ -z "$WEBLOGIN" ] || [[ $WEBLOGIN =~ ^[A-Za-z0-9_.@-]{1,32}$ ]] ||
-            die "Usernames are 1-32 letters, digits, or . _ @ -"
-    fi
+    [[ $WEBDIR =~ ^[A-Za-z0-9/._-]+$ ]] ||
+        die "Use only letters, digits and / . _ - in the folder's name."
+    # The pages' address on the web server is the folder's own name
+    URLPATH=/$(basename "$WEBDIR")
 }
 
 # ---- main -------------------------------------------------------------------
@@ -543,11 +445,11 @@ main() {
     ask_questions
     say "Step 1: installing packages"
     install_packages
-    say "Step 2: the database"
-    setup_database
+    say "Step 2: PostgreSQL"
+    setup_local_postgres
     say "Step 3: the web site"
     install_web
-    open_firewall
+    firewall_note
     say "Step 4: winemanager"
     install_winemanager
     say "Step 5: checking"
@@ -556,10 +458,12 @@ main() {
     say "Finished"
     note "Web site:    http://$(hostname -f 2>/dev/null ||
                                 uname -n)$URLPATH/"
-    note "winemanager: run winemanager (or ~/bin/winemanager) to add wines,"
-    note "             or use its Import tab to load a spreadsheet (CSV)."
-    note "Settings:    $WEBDIR/.htconfig.pl and ~/.config/winemanager.conf"
-    note "More logins: sudo perl $SRC/auth/adduser.pl $WEBDIR/.htpasswd NAME"
+    note "Next:        run winemanager (or ~/bin/winemanager). Its Setup tab"
+    note "             creates the database (press Create database, then"
+    note "             Save), sets the networks logins work from, and adds"
+    note "             the users who can log in."
+    note "             Then add wines, or load a spreadsheet (CSV) on its"
+    note "             Import tab."
 }
 
 main "$@"

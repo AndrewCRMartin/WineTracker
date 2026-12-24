@@ -129,8 +129,8 @@ static GtkWidget *MakeSpin(double highest, double step, int digits)
  * \param[in] widget  The widget
  * \param[in] after   Text shown after the widget, or NULL
  */
-static void AddRow(GtkWidget *grid, int row, const char *text,
-                   GtkWidget *widget, const char *after)
+void ConfigTabRow(GtkWidget *grid, int row, const char *text,
+                  GtkWidget *widget, const char *after)
 {
     GtkWidget *label = gtk_label_new_with_mnemonic(text);
 
@@ -156,7 +156,7 @@ static void AddRow(GtkWidget *grid, int row, const char *text,
  * \param[in] grid   The grid
  * \return  The frame
  */
-static GtkWidget *Section(const char *title, GtkWidget *grid)
+GtkWidget *ConfigTabSection(const char *title, GtkWidget *grid)
 {
     GtkWidget *frame = gtk_frame_new(title);
 
@@ -220,11 +220,11 @@ static GtkWidget *BuildDutySection(ConfigTab *tab)
     gtk_label_set_xalign(GTK_LABEL(tab->example), 0.0);
     gtk_label_set_line_wrap(GTK_LABEL(tab->example), TRUE);
 
-    AddRow(grid, 0, "_Duty rate", tab->rate,
+    ConfigTabRow(grid, 0, "_Duty rate", tab->rate,
            "£ per litre of pure alcohol (wine of 8.5% to 22%)");
-    AddRow(grid, 1, "Average _strength", tab->abv,
+    ConfigTabRow(grid, 1, "Average _strength", tab->abv,
            "% alcohol, used for every wine");
-    AddRow(grid, 2, "_VAT", tab->vat, "% of the price plus the duty");
+    ConfigTabRow(grid, 2, "_VAT", tab->vat, "% of the price plus the duty");
     gtk_grid_attach(GTK_GRID(grid), tab->example, 0, 3, 3, 1);
 
     g_signal_connect(tab->rate, "value-changed",
@@ -233,7 +233,7 @@ static GtkWidget *BuildDutySection(ConfigTab *tab)
                      G_CALLBACK(UpdateExample), tab);
     g_signal_connect(tab->vat, "value-changed",
                      G_CALLBACK(UpdateExample), tab);
-    return(Section("Duty and VAT on wine leaving bond", grid));
+    return(ConfigTabSection("Duty and VAT on wine leaving bond", grid));
 }
 
 /**
@@ -256,7 +256,7 @@ static GtkWidget *BuildSizesSection(ConfigTab *tab)
         row->name = g_strdup(names->pdata[i]);
         row->spin = MakeSpin(100.0, 0.125, 3);
         g_ptr_array_add(tab->sizes, row);
-        AddRow(grid, (int)i, row->name, row->spin,
+        ConfigTabRow(grid, (int)i, row->name, row->spin,
                (i == 0) ? "litres (0 if not known)" : "litres");
         g_signal_connect(row->spin, "value-changed",
                          G_CALLBACK(UpdateExample), tab);
@@ -268,7 +268,7 @@ static GtkWidget *BuildSizesSection(ConfigTab *tab)
     else
         g_ptr_array_unref(names);
     g_string_free(error, TRUE);
-    return(Section("Bottle sizes", grid));
+    return(ConfigTabSection("Bottle sizes", grid));
 }
 
 /**
@@ -322,11 +322,11 @@ static GtkWidget *BuildDefaultsSection(ConfigTab *tab)
         GtkWidget *combo = DefaultBox(tab, &gWineForm.fields[i]);
 
         g_ptr_array_add(tab->defaults, combo);
-        AddRow(grid, i + 1, gWineForm.fields[i].label, combo, NULL);
+        ConfigTabRow(grid, i + 1, gWineForm.fields[i].label, combo, NULL);
         gtk_widget_set_halign(combo, GTK_ALIGN_FILL);
         gtk_widget_set_hexpand(combo, TRUE);
     }
-    return(Section("Defaults for Add wine", grid));
+    return(ConfigTabSection("Defaults for Add wine", grid));
 }
 
 /**
@@ -371,17 +371,17 @@ static GtkWidget *BuildStatusSection(ConfigTab *tab)
     tab->home = StatusCombo(names);
     tab->bond = StatusCombo(names);
     tab->paid = StatusCombo(names);
-    AddRow(grid, 0, "_At home", tab->home,
+    ConfigTabRow(grid, 0, "_At home", tab->home,
            "wine moved home gets this status");
-    AddRow(grid, 1, "In _bond", tab->bond,
+    ConfigTabRow(grid, 1, "In _bond", tab->bond,
            "wine with this status pays duty and VAT when moved home");
-    AddRow(grid, 2, "_Duty paid", tab->paid,
+    ConfigTabRow(grid, 2, "_Duty paid", tab->paid,
            "wine in duty-paid storage (a choice on the Import tab)");
 
     if(names != NULL)
         g_ptr_array_unref(names);
     g_string_free(error, TRUE);
-    return(Section("Status names", grid));
+    return(ConfigTabSection("Status names", grid));
 }
 
 /**

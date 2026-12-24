@@ -11,5 +11,8 @@
 #include "config.h"
 
 GtkWidget *ConfigTabNew(PGconn *conn, Config *config);
+void       ConfigTabRow(GtkWidget *grid, int row, const char *text,
+                        GtkWidget *widget, const char *after);
+GtkWidget *ConfigTabSection(const char *title, GtkWidget *grid);
 
 #endif

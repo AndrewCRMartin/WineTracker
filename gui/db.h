@@ -11,7 +11,6 @@
 #include "fields.h"
 
 /** Connection used when neither -d nor WINETRACKER_DB says otherwise. */
-#include "dbconn.h"   /* DB_DEFAULT_CONNINFO, made by the Makefile */
 
 /* General helpers, also used by move.c */
 PGresult  *DbRunQuery(PGconn *conn, const char *sql, int nParams,

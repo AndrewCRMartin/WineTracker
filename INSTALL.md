@@ -12,10 +12,15 @@ three parts:
 
 There are two ways to install it:
 
-* **The script:** run `./install.sh` (section 2). It does everything in section 3 for
-  you, on Fedora, Red Hat Enterprise Linux and its rebuilds (Rocky, AlmaLinux, CentOS),
-  Debian, Ubuntu, and distributions based on them.
+* **The script:** run `./install.sh` (section 2). It installs the packages, PostgreSQL,
+  the web pages and winemanager, on Fedora, Red Hat Enterprise Linux and its rebuilds
+  (Rocky, AlmaLinux, CentOS), Debian, Ubuntu, and distributions based on them. It only
+  asks where the web pages go.
 * **By hand:** follow section 3, for other systems or to see what each step does.
+
+Either way, everything else is then set up in winemanager, on its **Setup** tab: the
+database (which it can create, with its tables), the networks logins work from, and the
+users who can log in.
 
 Contents:
 
@@ -61,41 +66,49 @@ To see what it would do without changing anything, first run:
 ./install.sh --dry-run
 ```
 
-### The questions
+### The question
 
-It asks a few questions first. Press Enter to take the answer in brackets.
-
-| Question | Default | Meaning |
-|---|---|---|
-| Folder to install the web pages in | `/var/www/html/winetracker` | Where the pages are copied. The web server must be able to read it, so every folder above it must be open to others (`chmod o+x`). |
-| Address of the pages on the web server | `/winetracker` | The site will be `http://yourcomputer/winetracker/`. |
-| Keep the database on this computer? | yes | **Yes:** PostgreSQL is installed and set up here. **No:** you give the name of the computer that has the PostgreSQL server (see [3.3](#33-a-database-on-another-computer)). |
-| Networks that logins work from | the networks this computer is on, e.g. `192.168.1.0/24` | Logging in (needed to remove bottles) only works from these. |
-| Username for logging in to the web site | your username | The first login. It then asks for a password (8 characters or more). Leave it blank to add logins later. |
-
-If a firewall is running (firewalld or ufw), it also asks whether to open the web port to
-other computers.
+It asks one question: the **folder to install the web pages in**, by default
+`/var/www/html/winetracker`. Press Enter to take that. The web server must be able to
+read the folder, so every folder above it must be open to others (`chmod o+x`). The
+pages' address is the folder's name: for `/var/www/html/winetracker`, the site is
+`http://yourcomputer/winetracker/`.
 
 ### What it does
 
 1. Finds the distribution and installs the packages listed in [3.1](#31-packages), with
-   `dnf`, `yum` or `apt-get`. On Red Hat Enterprise Linux and its rebuilds, it first
-   enables EPEL (and CRB), which has the Template Toolkit.
-2. **Database:**
-   * Sets up PostgreSQL (unless it is on another computer) and starts it.
-   * Creates the PostgreSQL roles for you and for the web server (`apache`, or
-     `www-data` on Debian and Ubuntu).
-   * Creates the database and its tables, with no wines in them yet.
+   `dnf`, `yum` or `apt-get`, including the PostgreSQL server. On Red Hat Enterprise
+   Linux and its rebuilds, it first enables EPEL (and CRB), which has the Template
+   Toolkit.
+2. Sets up PostgreSQL on this computer and starts it. It does not create the database:
+   winemanager does that.
 3. **Web site:**
    * Builds the web pages and copies them to the folder.
-   * Writes the settings for this computer (`.htconfig.pl`, [section 4](#4-settings)).
+   * Writes the settings for this computer (`.htconfig.pl`, [section 4](#4-settings)),
+     unless there are some already. Logins start off working from the networks this
+     computer is on; change them on winemanager's Setup tab.
    * Configures Apache to run the pages, and sets SELinux labels if SELinux is on.
-   * Creates the first login.
    * Starts Apache.
-4. Builds winemanager, connected to the database, and installs it in `~/bin`.
-5. Fetches the main pages to check that the site works.
+   * If a firewall (firewalld or ufw) would stop other computers reaching the site, it
+     says how to let them; it does not change the firewall itself.
+4. Builds winemanager, installs it in `~/bin`, and records the web folder in
+   `~/.config/winemanager.conf`.
+5. Fetches the main page to check that the site answers.
 
-At the end it prints the site's address and where the settings are.
+### Then: winemanager's Setup tab
+
+Run `winemanager` (or `~/bin/winemanager`). The first time, there is no database yet, so
+it opens with just its **Setup** tab, and a welcome note saying what to do:
+
+1. **Database:** the name (`winetracker`) and host (blank: this computer) are filled in.
+   Press **Create database**. It asks for your password (for `sudo`), creates
+   the PostgreSQL roles for you and the web server and the database, owned by you, and
+   then the tables. Press **Save**, and let winemanager restart: all its tabs appear.
+   For a database on another computer, see [3.3](#33-a-database-on-another-computer).
+2. **Web site:** check the **Networks** logins work from, and put a proxy, if you have
+   one, in **Never from** ([section 5](#5-logins)). **Save** writes them to the web
+   site's `.htconfig.pl`.
+3. **Users:** add the users who can log in to the web site ([section 5](#5-logins)).
 
 ### Running it again
 
@@ -103,7 +116,8 @@ At the end it prints the site's address and where the settings are.
 ([section 7](#7-updating)). Each run:
 
 * rebuilds and reinstalls the web pages and winemanager;
-* keeps the database and its wines, and the logins.
+* keeps the database and its wines, the settings (`.htconfig.pl` and
+  `~/.config/winemanager.conf`), and the logins.
 
 ---
 
@@ -121,7 +135,7 @@ Red Hat systems use `yum` in place of `dnf`.
 | Database client | `postgresql` | `postgresql-client` |
 | Perl and the modules the pages use | `perl perl-CGI perl-DBI perl-DBD-Pg perl-Text-CSV` | `perl libcgi-pm-perl libdbi-perl libdbd-pg-perl libtext-csv-perl` |
 | Building the pages (`tpage`) | `perl-Template-Toolkit` (in EPEL on Red Hat) | `libtemplate-perl` |
-| Building winemanager | `gcc make pkgconfig gtk3-devel libpq-devel` (`postgresql-devel` with `yum`) | `gcc make pkg-config libgtk-3-dev libpq-dev` |
+| Building winemanager | `gcc make pkgconfig gtk3-devel libpq-devel libxcrypt-devel` (`postgresql-devel` and no `libxcrypt-devel` with `yum`) | `gcc make pkg-config libgtk-3-dev libpq-dev libcrypt-dev` |
 | Checking the site | `curl` | `curl` |
 | SELinux labels (if SELinux is on) | `policycoreutils-python-utils` | — |
 
@@ -129,7 +143,8 @@ Fedora:
 
 ```sh
 sudo dnf install httpd postgresql postgresql-server perl perl-CGI perl-DBI perl-DBD-Pg \
-    perl-Text-CSV perl-Template-Toolkit gcc make pkgconfig gtk3-devel libpq-devel curl
+    perl-Text-CSV perl-Template-Toolkit gcc make pkgconfig gtk3-devel libpq-devel \
+    libxcrypt-devel curl
 ```
 
 Red Hat Enterprise Linux, Rocky, AlmaLinux: enable EPEL and CRB first, then use the same
@@ -146,7 +161,7 @@ Debian, Ubuntu:
 sudo apt-get update
 sudo apt-get install apache2 postgresql postgresql-client perl libcgi-pm-perl libdbi-perl \
     libdbd-pg-perl libtext-csv-perl libtemplate-perl gcc make pkg-config libgtk-3-dev \
-    libpq-dev curl
+    libpq-dev libcrypt-dev curl
 ```
 
 ### 3.2 The database
@@ -161,56 +176,48 @@ sudo postgresql-setup --initdb          # Fedora / Red Hat only (older: postgres
 sudo systemctl enable --now postgresql
 ```
 
-**Create the roles and the database.** On this computer each user connects to
-PostgreSQL as the role with their own name ("peer" authentication), so no passwords are
-needed. Two roles are needed:
+**The roles, the database and its tables** are then made by winemanager: the **Create
+database** button on its Setup tab ([3.5](#35-winemanager)). What it does, which can
+also be done by hand:
 
-* you, who own the database;
-* the web server's user: `apache` on Fedora / Red Hat, `www-data` on Debian / Ubuntu.
+* On this computer each user connects to PostgreSQL as the role with their own name
+  ("peer" authentication), so no passwords are needed. It creates two roles: you, who
+  own the database; and the web server's user, `apache` on Fedora / Red Hat or
+  `www-data` on Debian / Ubuntu. Then it creates the database:
 
-```sh
-sudo -u postgres psql -c "CREATE ROLE \"$USER\" LOGIN"
-sudo -u postgres psql -c 'CREATE ROLE "apache" LOGIN'           # or "www-data"
-sudo -u postgres psql -c "CREATE DATABASE winetracker OWNER \"$USER\""
-```
+  ```sh
+  sudo -u postgres psql -c "CREATE ROLE \"$USER\" LOGIN"
+  sudo -u postgres psql -c 'CREATE ROLE "apache" LOGIN'           # or "www-data"
+  sudo -u postgres psql -c "CREATE DATABASE winetracker OWNER \"$USER\""
+  ```
 
-**Create the tables.** As yourself, from the source folder:
+* As you, it runs `db/create.sql` (built into winemanager), with `apache` changed to
+  the web server's user:
 
-```sh
-psql -d winetracker -f db/create.sql
-```
+  ```sh
+  psql -d winetracker -f db/create.sql
+  psql -d winetracker -c 'GRANT INSERT, UPDATE ON drunk TO "www-data"'   # Debian / Ubuntu
+  ```
 
-`db/create.sql`:
+  `db/create.sql` creates the tables; fills in the fixed values (status *At home*, *In
+  bond* and *Tax paid*; sizes *Bottle*, *Half* and *Magnum* with their litres; and the
+  duty rate, strength and VAT, [section 4](#4-settings)); lets everyone read the
+  tables; and lets the web server record bottles drunk (the *Remove a bottle* button).
 
-* creates the tables;
-* fills in the fixed values: status *At home*, *In bond* and *Tax paid*; sizes *Bottle*,
-  *Half* and *Magnum* with their litres; and the duty rate, strength and VAT
-  ([section 4](#4-settings));
-* lets everyone read the tables;
-* lets the role `apache` record bottles drunk (the *Remove a bottle* button).
-
-On Debian / Ubuntu, give that right to `www-data` too:
-
-```sh
-psql -d winetracker -c 'GRANT INSERT, UPDATE ON drunk TO "www-data"'
-```
-
-(`install.sh` writes `www-data` into `create.sql` as it runs it, instead.)
+* If the database already has its tables, it leaves it alone and says so.
 
 ### 3.3 A database on another computer
 
 The database can be on another computer running PostgreSQL. That server must:
 
-* **Have the database and its tables.** On that server, follow [3.2](#32-the-database).
-  Or ask its administrator to create the database for you; then `install.sh` creates the
-  tables.
+* **Have the database, owned by you.** winemanager only creates databases on this
+  computer, so on that server create the roles and the database as in
+  [3.2](#32-the-database), or ask its administrator to. Then **Create database** on the
+  Setup tab creates the tables.
 * **Have two roles:**
   * one named after you, owning the database;
-  * one named after the web server's user (`apache` or `www-data`), with
-    `GRANT INSERT, UPDATE ON drunk` to it.
-
-  `install.sh` creates the web server's role if you are allowed to create roles there;
-  otherwise it warns you, and the role must be created there by hand.
+  * one named after the web server's user (`apache` or `www-data`). **Create database**
+    lets it record bottles drunk if the role is there when it runs.
 * **Accept connections from this computer.** In `postgresql.conf`, set
   `listen_addresses` to include the address it is reached on. Add lines like these to
   `pg_hba.conf`, then reload PostgreSQL:
@@ -225,11 +232,8 @@ The database can be on another computer running PostgreSQL. That server must:
   Ubuntu. Neither the web pages nor winemanager sends a password. So use `trust`, or
   `ident` if the web server runs an ident service, and only for addresses you trust.
 
-Then tell the web pages and winemanager where the database is:
-
-* **The web pages:** set `$config::dbhost` in `.htconfig.pl`
-  ([section 4](#4-settings)).
-* **winemanager:** build it with `DBCONN` ([3.5](#35-winemanager)).
+Then put the server's name in **Host** on winemanager's Setup tab, and press **Save**:
+that sets it for both winemanager and the web pages ([3.5](#35-winemanager)).
 
 On Fedora / Red Hat with SELinux on, also let Apache make network connections to
 databases:
@@ -252,14 +256,15 @@ sudo make -C web install DEST=/var/www/html/winetracker
 
 **Write the settings for this computer.** Create
 `/var/www/html/winetracker/.htconfig.pl`. These are the ones that differ from computer to
-computer; [section 4](#4-settings) lists the rest.
+computer; [section 4](#4-settings) lists the rest. winemanager's Setup tab changes them
+later.
 
 ```perl
 $config::dbname = 'winetracker';
 $config::dbhost = '';                         # '' = this computer; or e.g. 'dbserver'
 $config::loginLocalOnly = 1;
-@config::loginNetworks  = ('192.168.1.0/24'); # networks logins work from
-@config::loginBlocked   = ();                 # e.g. a proxy's address (section 5)
+@config::loginNetworks = ('192.168.1.0/24');  # logins work from these
+@config::loginBlocked = ();                   # and never from these
 1;
 ```
 
@@ -280,9 +285,8 @@ Alias /winetracker "/var/www/html/winetracker"
 </Directory>
 ```
 
-The `.ht*` rule matters. It stops Apache sending the logins (`.htpasswd`), the secret
-that signs login cookies (`.htsecret`) and `.htconfig.pl`. The folder's own `.htaccess`
-repeats it.
+The `.ht*` rule matters. It stops Apache sending `.htconfig.pl`, the settings for this
+computer. The folder's own `.htaccess` repeats it.
 
 On Debian / Ubuntu, turn on CGI and the configuration:
 
@@ -306,15 +310,13 @@ For a folder under `/home`, also run:
 sudo setsebool -P httpd_enable_homedirs on
 ```
 
-**Create a login and start Apache.** See [section 5](#5-logins) for logins.
+**Start Apache:**
 
 ```sh
-sudo perl auth/adduser.pl /var/www/html/winetracker/.htpasswd yourname
-sudo chown apache:apache /var/www/html/winetracker/.htpasswd /var/www/html/winetracker/.htsecret
 sudo systemctl enable --now httpd          # apache2 on Debian / Ubuntu
 ```
 
-Use `www-data:www-data` in the `chown` command on Debian / Ubuntu.
+Logins are added on winemanager's Setup tab ([section 5](#5-logins)).
 
 **Open the firewall**, if other computers should reach the site:
 
@@ -330,23 +332,47 @@ The site is now at `http://yourcomputer/winetracker/`.
 **Build it and install it** in `~/bin`:
 
 ```sh
-make -C gui DBCONN="dbname=winetracker"
-make -C gui install DBCONN="dbname=winetracker"
+make -C gui
+make -C gui install
 ```
-
-`DBCONN` is the database winemanager connects to when no other is given: a PostgreSQL
-connection string.
-
-* `dbname=winetracker` is the database on this computer.
-* `dbname=winetracker host=dbserver` is one on another computer.
-* Without `DBCONN` it is `dbname=winetracker host=db`.
-
-Changing `DBCONN` rebuilds the program. A different database can also be given when it
-starts, with `winemanager -d "dbname=..."` or in the environment variable
-`WINETRACKER_DB`.
 
 `make install` also copies `gui/winemanager.conf` to `~/.config/winemanager.conf`, unless
 there is one there already.
+
+**Set it up.** Set the web folder in `~/.config/winemanager.conf`:
+
+```ini
+[web]
+folder=/var/www/html/winetracker
+```
+
+(or type it in **Folder** on the Setup tab). Then run winemanager. It starts with the
+database `winetracker` on this computer. If it cannot use it, it opens with just its
+**Setup** tab:
+
+* **Database:** the name, the computer it is on (blank for this one through
+  PostgreSQL's local socket), and if needed a PostgreSQL username and password.
+  **Test connection** tries them. **Create database** creates the database (on this
+  computer) and its tables ([3.2](#32-the-database)).
+* **Save** keeps them in `~/.config/winemanager.conf` (readable only by you, as it may
+  hold the password), writes the database name and host and the login networks to the
+  web site's `.htconfig.pl`, and offers to restart winemanager to use the database.
+
+A database can also be given when it starts, with `winemanager -d "dbname=...
+host=..."` or in the environment variable `WINETRACKER_DB`; that is then used instead.
+
+**sudo.** winemanager uses `sudo`, and asks for your password when `sudo` wants it, only
+for:
+
+* **Create database**, when the database is on this computer and has to be made (that
+  needs PostgreSQL's superuser);
+* the logins, `.htpasswd` and `.htsecret`, which must belong to the web server;
+* `.htconfig.pl`, but only if you cannot write to the web folder. If you can, winemanager
+  writes it itself.
+
+Saving the database settings, and testing the connection, never need it. The password is
+asked for once, and kept until winemanager ends. It works on systems where `sudo` needs a
+terminal (`requiretty`).
 
 Most systems add `~/bin` to your `PATH` when you next log in, if it exists. Until then,
 run it as `~/bin/winemanager`.
@@ -360,18 +386,20 @@ run it as `~/bin/winemanager`.
 `web/config.pm` holds the web site's settings. It is copied with the pages, and **every
 `make install` replaces it**. So the settings for one computer go in `.htconfig.pl`, in
 the same folder as the installed pages, which `make install` never touches. Anything set
-in `.htconfig.pl` overrides `config.pm`. `install.sh` writes it from your answers.
+in `.htconfig.pl` overrides `config.pm`. `install.sh` writes it the first time, and
+winemanager's Setup tab changes the database and the networks in it, keeping any other
+lines.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `$config::dbname` | `winetracker` | The database |
-| `$config::dbhost` | `db` | The computer it is on; `''` for this one, through PostgreSQL's local socket |
+| `$config::dbname` | `winetracker` | The database (Setup tab) |
+| `$config::dbhost` | `db` | The computer it is on; `''` for this one, through PostgreSQL's local socket (Setup tab) |
 | `$config::homeStatus` | `At home` | The status of wine at home; only it can be drunk (removed) |
 | `$config::bondStatus` | `In bond` | The status of wine in bond (the In-bond page) |
 | `$config::loginDays` | `365` | How many days a login lasts |
-| `$config::loginLocalOnly` | `1` | `1`: logins only work from `loginNetworks`. `0`: from anywhere |
-| `@config::loginNetworks` | `('192.168.0.0/24')` | Networks logins work from, as address/prefix length |
-| `@config::loginBlocked` | see `config.pm` | Addresses that can never log in ([section 5](#5-logins)) |
+| `$config::loginLocalOnly` | `1` | `1`: logins only work from `@config::loginNetworks`. `0`: from anywhere (except `@config::loginBlocked`) |
+| `@config::loginNetworks` | `('192.168.0.0/24')` | The networks logins work from (Setup tab) |
+| `@config::loginBlocked` | `('192.168.0.200')` | Addresses that never may log in, such as a proxy (Setup tab) |
 
 `.htconfig.pl` is Perl: each line sets one setting, and it must end with `1;`. A mistake
 in it stops every page, with the reason in the web server's error log.
@@ -380,6 +408,8 @@ in it stops every page, with the reason in the web server's error log.
 
 | Section | Holds |
 |---|---|
+| `[database]` | The database winemanager uses: `name`, `host`, `user` and `password`, set on the Setup tab. Blank `host`: this computer, through PostgreSQL's local socket. |
+| `[web]` | `folder`: where the web pages are installed, set by `install.sh` or on the Setup tab |
 | `[status]` | The names of the statuses for wine at home, in bond and in duty-paid storage |
 | `[Add wine]` | Values filled in on the Add wine form when it starts, set on the Config tab |
 
@@ -413,36 +443,25 @@ when it next saves).
 Anyone who can reach the web site can browse it. Logging in is only needed for the
 *Remove a bottle* button, which records a bottle as drunk.
 
-Logins are kept in `.htpasswd` in the pages' folder. Each line holds a username and a
-salted SHA-512 hash of the password; the passwords themselves are never stored. Manage
-them with `auth/adduser.pl`, as root:
+Logins are managed on winemanager's **Setup** tab. The users are kept in `.htpasswd`, in
+the pages' folder, which only the web server may read; so winemanager reads and writes it
+with `sudo`, which asks for your password:
 
-```sh
-sudo perl auth/adduser.pl /var/www/html/winetracker/.htpasswd alice            # add, or change the password
-sudo perl auth/adduser.pl /var/www/html/winetracker/.htpasswd alice --delete   # remove
-```
+* **Users:** press **Show users** to list them. Type a username and the password twice,
+  and press **Add or change password**: the user can log in straight away. Choose a user
+  in the list and press **Remove** to remove them; they are logged out straight away.
+  Only a salted SHA-512 hash of each password is stored, never the password itself.
+* **The secret that signs login cookies** is made with the first user, in `.htsecret`.
+  To log everyone out, delete it (`sudo rm /var/www/html/winetracker/.htsecret`) and
+  then add a user or change a password, which makes a new one.
 
-**The first time:**
-
-* `adduser.pl` also creates `.htsecret`, the random secret that signs login cookies.
-* Make both files readable only by the web server:
-
-  ```sh
-  sudo chown apache:apache /var/www/html/winetracker/.htpasswd /var/www/html/winetracker/.htsecret
-  sudo chmod 600 /var/www/html/winetracker/.htpasswd /var/www/html/winetracker/.htsecret
-  ```
-
-  Use `www-data` on Debian / Ubuntu. Later changes keep the owner.
-
-Removing a user logs them out straight away. To log everyone out, delete `.htsecret`
-and run `adduser.pl` once to make a new one.
-
-**Where logins work from.** Logins only work from the networks in `loginNetworks`, so
-someone on the internet cannot log in even with the password. Visits that come through
-a *proxy* on your network (for example, one that makes the site reachable from the
-internet) all seem to come from the proxy's address. So put that address in
-`loginBlocked`; otherwise everyone on the internet would count as local. For the same
-reason, `127.0.0.1` (this computer) is not allowed unless you add it to `loginNetworks`.
+**Where logins work from** is also set on the Setup tab, and saved with **Save**.
+Logins only work from the **Networks** listed (such as `192.168.1.0/24`), so someone on
+the internet cannot log in even with the password. Visits that come through a *proxy* on
+your network (for example, one that makes the site reachable from the internet) all
+seem to come from the proxy's address. So put that address in **Never from**; otherwise
+everyone on the internet would count as local. For the same reason, `127.0.0.1` (this
+computer) is not allowed unless you add it to the networks.
 
 ---
 
@@ -465,6 +484,8 @@ A new installation has no wines. Add them with winemanager:
 * **Withdraw Wine** tab: move wine home from bond or storage, adding duty and VAT.
 * **Config** tab: the duty rate, strength, VAT and bottle sizes (shared with the web
   site), the status names, and the Add wine defaults.
+* **Setup** tab: the database, the web site's settings, the users who can log in to
+  the web site, and the networks logins work from ([section 5](#5-logins)).
 * **Resolve** tab: take bottles removed on the web site (recorded as drunk) off the
   collection.
 
@@ -482,22 +503,23 @@ git pull
 ./install.sh
 ```
 
-Answer the questions as before. The wines and logins are kept.
+Give the same folder as before. The wines, settings and logins are kept.
 
 Or by hand:
 
 ```sh
 git pull
 make -C web && sudo make -C web install DEST=/var/www/html/winetracker
-make -C gui DBCONN="dbname=winetracker" && make -C gui install DBCONN="dbname=winetracker"
+make -C gui && make -C gui install
 ```
 
-`make install` replaces the pages and `config.pm`, but never `.htconfig.pl`, `.htpasswd`
-or `.htsecret`. Each page links to its styles and scripts with a version stamp (`?v=...`),
+`make install` replaces the pages and `config.pm`, but never `.htconfig.pl`. Each page links to its styles and scripts with a version stamp (`?v=...`),
 so browsers fetch the new ones rather than using copies they have kept.
 
-If an update changes the tables, `install.sh` brings them up to date by running
-`db/update.sql`, keeping every wine. By hand (as the database's owner):
+If an update changes the tables, winemanager notices when it next starts (the database's
+`schema_version`, in the `settings` table, is older than its own), and asks whether to
+bring them up to date. It runs `db/update.sql`, keeping every wine; only the database's
+owner may. Or by hand (as the owner):
 
 ```sh
 psql -d winetracker -f db/update.sql          # add -h HOST for another computer
@@ -522,14 +544,16 @@ The web server's error log usually says what is wrong:
 | *500 Internal Server Error* | See the error log. Often a Perl module is missing (install the packages in [3.1](#31-packages)), or there is a mistake in `.htconfig.pl`. |
 | Pages load but have no wines, or no tables | The web server cannot reach the database: the error log shows PostgreSQL's message. Check that the role `apache` / `www-data` exists, `$config::dbhost`, and for another computer its `pg_hba.conf` ([3.3](#33-a-database-on-another-computer)). With SELinux: `setsebool -P httpd_can_network_connect_db on`. |
 | *Remove a bottle* is greyed out | You are not logged in; or the wine is not at home; or none is left. |
-| The Login button is missing, or logging in does nothing | You are not on a network in `loginNetworks`, or your address is in `loginBlocked` ([section 5](#5-logins)). |
-| "Please log in again to remove bottles" | The login has expired, or `.htsecret` has changed: log in again. |
+| The Login button says logins are only available on the home network, or logging in does nothing | You are not on one of the networks set on winemanager's Setup tab, or your address is in Never from, or no networks have been saved yet ([section 5](#5-logins)). The error log says which. |
+| "Please log in again to remove bottles" | The login has expired, or the login secret has changed: log in again. |
 | *permission denied for table drunk* in the error log | The web server's role may not record bottles drunk: `GRANT INSERT, UPDATE ON drunk TO apache` (or `"www-data"`). |
-| winemanager: *connection to server ... failed* | It is connecting to the wrong database: build it with the right `DBCONN`, or run it with `-d "dbname=winetracker"`. |
+| winemanager opens with only its Setup tab | The first time, this is expected: there is no database yet ([section 2](#2-installing-with-installsh)). Later, it cannot connect to the database: the note at the top says why. Put the database right there, or press Create database, then Save. |
+| winemanager: *... is not in the sudoers file* | Creating the database and changing the web site's files need `sudo`: your user must be allowed to use it. |
 | winemanager: *permission denied* when saving | You do not own the database: it must be created with `OWNER` you ([3.2](#32-the-database)). |
 | `make -C web` says *tpage: command not found* | Install the Template Toolkit: `perl-Template-Toolkit` or `libtemplate-perl`. |
-| `make -C gui` cannot find `gtk/gtk.h` or `libpq-fe.h` | Install `gtk3-devel` and `libpq-devel` (or `libgtk-3-dev` and `libpq-dev`). |
+| `make -C gui` cannot find `gtk/gtk.h`, `libpq-fe.h` or `crypt.h` | Install `gtk3-devel`, `libpq-devel` and `libxcrypt-devel` (or `libgtk-3-dev`, `libpq-dev` and `libcrypt-dev`). |
 | `install.sh`: *PostgreSQL did not start* | See `sudo journalctl -u postgresql`. Another PostgreSQL may already be using port 5432. |
+| Create database: *Cannot connect ... does not exist*, on another computer | winemanager only creates databases on this computer: create it there ([3.3](#33-a-database-on-another-computer)). |
 
 **Checking the database by hand:**
 
