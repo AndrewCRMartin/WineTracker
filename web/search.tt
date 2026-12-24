@@ -158,9 +158,12 @@ if(!$nRows)
 else
 {
     my @headings = HTML::CreateHeadings($fields);
+    HTML::PrintTableKey("$nRows wines. Click a heading to sort by it; " .
+                        "click a wine to see it.");
     HTML::PrintTableHeader(@headings);
     HTML::PrintWineLinkRows($nRows, $nCols, @data);
     HTML::PrintTableFooter();
+    print("<script src='sorttable.js?v=[% v %]'></script>\n");
 }
 HTML::PrintPageEnd();
 HTML::PrintFooter();
