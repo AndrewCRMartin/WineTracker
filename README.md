@@ -76,7 +76,7 @@ the configuration information is stored can be found in the
   site), the status names, and the Add wine defaults.
 
 * **Setup** tab: the database, the web site's settings, the users who can log in to
-  the web site, and the networks logins work from ([section 5](#5-logins)).
+  the web site, and the networks from which logins work.
 * **Resolve** tab: take bottles removed on the web site (recorded as drunk) off the
   collection.
 
