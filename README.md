@@ -28,7 +28,7 @@ Details of how to install WineTracker are in
 Briefly, you can run the `./install.sh` script which will install and
 missing packages (on Fedora, RHEL and equivalents, Debian, Ubuntu, and
 any distributions based on them. Alternatively, it can be done
-manually (details in (./INSTALL.md)[INSTALL.md]). Note that you must
+manually (details in [INSTALL.md](./INSTALL.md)). Note that you must
 install as a normal user (not as root), but *sudo* access is needed to
 install the packages and to initialize the database.
 
@@ -37,7 +37,7 @@ database, setup from where logins can be done, users who can log
 in, etc. `winemanager` is also used to add wines to the collection -
 either from a CSV file or individually through a form (see below).
 
-(./INSTALL.md)[INSTALL.md] also provides information on uninstalling
+[INSTALL.md](./INSTALL.md) also provides information on uninstalling
 the spotware.
 
 ### WineManager
@@ -51,7 +51,7 @@ Bordeaux, these can be set as defaults).
 
 Configuration is done through the relevant tabs - information on where
 the configuration information is stored can be found in the
-(./INSTALL.md)[INSTALL.md] document.
+[INSTALL.md](./INSTALL.md) document.
 
 **WineManager** has tabs as follows:
 
