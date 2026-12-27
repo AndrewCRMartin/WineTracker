@@ -23,7 +23,7 @@ and moving wines out of bond.
 ### Installing WineTracker
 
 Details of how to install WineTracker are in
-(./INSTALL.md)[INSTALL.md].
+[INSTALL.md](./INSTALL.md).
 
 Briefly, you can run the `./install.sh` script which will install and
 missing packages (on Fedora, RHEL and equivalents, Debian, Ubuntu, and
